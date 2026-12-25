@@ -3,16 +3,22 @@ export async function canSavePhotos(): Promise<boolean> {
   return true;
 }
 
-export async function savePhoto(bytes: Uint8Array, name: string): Promise<void> {
-  const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }));
+export async function writePhoto(bytes: Uint8Array, _name: string): Promise<string> {
+  return URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }));
+}
+
+export async function savePhoto(bytes: Uint8Array, name: string): Promise<string> {
+  const url = await writePhoto(bytes, name);
+  await sharePhoto(url, name);
+  return url;
+}
+
+export async function sharePhoto(url: string, name = 'photo-border.jpg'): Promise<void> {
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
-
-export const sharePhoto = savePhoto;
 
 export function deleteTemp(_uri: string): void {}
 

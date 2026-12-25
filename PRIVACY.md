@@ -18,7 +18,7 @@ When you save, your phone may ask if Photo Border can add photos to your library
 
 ## What stays on your phone
 
-While you work, the app keeps temporary copies of the photos you chose in its own private storage. A photo you share also stays there until the next time you open the app. The app also remembers your last border, shape, color and filter, and which example photo it showed last. Deleting the app removes all of this.
+While you work, the app keeps temporary copies of the photos you chose in its own private storage. Copies you save or share also stay there until the next time you open the app. The app also remembers your last border, shape, color and filter, and which example photo it showed last. Deleting the app removes all of this.
 
 ## What we don't do
 
