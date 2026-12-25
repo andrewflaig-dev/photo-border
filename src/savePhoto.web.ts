@@ -12,6 +12,8 @@ export async function savePhoto(bytes: Uint8Array, name: string): Promise<void> 
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+export const sharePhoto = savePhoto;
+
 export function deleteTemp(_uri: string): void {}
 
 /** Browsers can only draw standard colors here, so there is no color profile to look for. */
@@ -19,4 +21,4 @@ export function readStart(_uri: string): Uint8Array {
   return new Uint8Array();
 }
 
-export function clearPickedPhotos(): void {}
+export function clearOldCopies(): void {}

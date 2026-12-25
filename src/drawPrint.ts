@@ -29,13 +29,13 @@ half4 main(float2 at) {
 const grayNoise = (strength: number) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, strength];
 
 /**
- * Draws the finished white-bordered print, with no film for the original colors.
+ * Draws the finished print with its border, with no film for the original colors.
  * `scale` shrinks it for the screen. The preview and the saved file both use this, so what you see is what gets saved.
  */
-export function drawPrint(canvas: SkCanvas, photo: SkImage, paper: Paper, border: number, film: Film | null, scale = 1): void {
+export function drawPrint(canvas: SkCanvas, photo: SkImage, paper: Paper, border: number, color: string, film: Film | null, scale = 1): void {
   canvas.save();
   canvas.scale(scale, scale);
-  canvas.drawColor(Skia.Color('white'));
+  canvas.drawColor(Skia.Color(color));
 
   const { x, y, width, height } = fitOnPaper({ width: photo.width(), height: photo.height() }, paper, border);
   const area = Skia.XYWHRect(x, y, width, height);

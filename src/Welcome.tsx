@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, type ImageSourcePropType, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { EXAMPLES } from './examples';
-import { readLastExample, writeLastExample } from './lastExample';
 import { shuffledOrder } from './order';
+import { recall, remember } from './remember';
 import { Stage } from './Stage';
 import { BOLD, REGULAR, SAGE, WHITE } from './theme';
 
@@ -33,14 +33,14 @@ function Example({ image, size, leaving }: { image: ImageSourcePropType; size: n
  */
 export function Welcome({ active }: { active: boolean }) {
   const [order] = useState(() => {
-    const last = readLastExample();
+    const last = recall('last-example');
     return shuffledOrder(EXAMPLES.length, EXAMPLES.findIndex(({ title }) => title === last));
   });
   const [step, setStep] = useState(0);
   const [settled, setSettled] = useState(0);
   const at = (step: number) => EXAMPLES[order[step % order.length]];
 
-  useEffect(() => writeLastExample(EXAMPLES[order[0]].title), [order]);
+  useEffect(() => remember('last-example', EXAMPLES[order[0]].title), [order]);
 
   useEffect(() => {
     if (!active) return;
@@ -84,7 +84,7 @@ export function Welcome({ active }: { active: boolean }) {
         <Text style={styles.title} accessibilityRole="header">
           Photo Border
         </Text>
-        <Text style={styles.intro}>Put a white border on your photos and save them all in the same shape and size.</Text>
+        <Text style={styles.intro}>Put a border on your photos and save them all in the same shape and size.</Text>
         <Pressable onPress={() => Linking.openURL(PRIVACY)} accessibilityRole="link" style={styles.credit}>
           <Text style={styles.creditText}>Privacy policy</Text>
         </Pressable>

@@ -1,6 +1,6 @@
 # Photo Border
 
-Pick photos, choose a shape (1:1, 4:5, 2:3, 9:16, 3:2 or 16:9), and save copies with a white border that are all the same shape and size. The short side is always 2160 pixels. Originals are never changed.
+Pick photos, choose a shape (1:1, 4:5, 2:3, 9:16, 3:2 or 16:9), a white, cream or black border and a filter, and save copies that are all the same shape and size. You can also share a photo without saving it. Hold the preview to see the photo without its filter. The short side is always 2160 pixels. Originals are never changed.
 
 ## Run it
 
@@ -20,7 +20,10 @@ Then scan the QR code with your phone (Expo Go app). Sign in to the same Expo ac
 - `src/makePrint.ts`: makes the full-size file and the on-screen preview
 - `src/examples.ts`: the start screen photos and their credits; the pictures are in `assets/examples`
 - `src/png.ts`: tells whether a photo has more than standard colors
-- `src/savePhoto.ts`: saves to the photo library
+- `src/remember.ts`: small notes kept between visits, such as the last settings
+- `src/savePhoto.ts`: saves to the photo library and opens the share menu
+- `src/settings.ts`: the border widths and colors, and reading saved settings
+- `src/takenDate.ts`: writes the original's date into the copy
 - `src/whenOnScreen.ts`: pauses saving on iPhones while the app is in the background
 
 Check changes with `npm run typecheck` and `npm test`. GitHub runs both on every pull request.
