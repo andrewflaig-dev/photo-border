@@ -1,6 +1,6 @@
 # Photo Border
 
-Pick photos, add a white border that makes each one square, and save copies that are all 2160 × 2160 pixels. Originals are never changed.
+Pick photos, choose a shape (1:1, 4:5, 2:3, 9:16, 3:2 or 16:9), and save copies with a white border that are all the same shape and size. The short side is always 2160 pixels. Originals are never changed.
 
 ## Run it
 
@@ -14,10 +14,10 @@ Then scan the QR code with your phone (Expo Go app). Sign in to the same Expo ac
 - `App.tsx`: the editor and saving
 - `src/Welcome.tsx`: the start screen
 - `src/theme.ts`: colors and fonts
-- `src/geometry.ts`: output size and border math
+- `src/geometry.ts`: print shapes, sizes and border math
 - `src/films.ts`: the film filters, their names and settings
 - `src/drawPrint.ts`: draws the border and film color, for both the preview and the saved file
-- `src/makeSquare.ts`: makes the full-size file
+- `src/makePrint.ts`: makes the full-size file
 - `src/examples.ts`: the start screen photos and their credits; the pictures are in `assets/examples`
 - `src/savePhoto.ts`: saves to the photo library
 

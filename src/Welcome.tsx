@@ -54,7 +54,9 @@ export function Welcome({ active }: { active: boolean }) {
   return (
     <View style={styles.screen} accessibilityElementsHidden={!active} importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
       <Stage>
-        {(size) => (
+        {(box) => {
+          const size = Math.min(box.width, box.height);
+          return (
           <View
             accessible
             accessibilityRole="image"
@@ -64,7 +66,8 @@ export function Welcome({ active }: { active: boolean }) {
               <Animated.Image key={i} source={at(step).image} style={[styles.photo, { width: size, height: size, opacity: opacities[i] }]} />
             ))}
           </View>
-        )}
+          );
+        }}
       </Stage>
       <View style={styles.words}>
         <Pressable onPress={() => Linking.openURL(example.link)} accessibilityRole="link" style={styles.credit}>
@@ -74,7 +77,7 @@ export function Welcome({ active }: { active: boolean }) {
         <Text style={styles.title} accessibilityRole="header">
           Photo Border
         </Text>
-        <Text style={styles.intro}>Put a white border on your photos and save them all as the same size square.</Text>
+        <Text style={styles.intro}>Put a white border on your photos and save them all in the same shape and size.</Text>
       </View>
     </View>
   );

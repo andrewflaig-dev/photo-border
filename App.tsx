@@ -9,7 +9,8 @@ import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StyleSheet, 
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { type Film, FILMS } from './src/films';
-import { makeSquare } from './src/makeSquare';
+import { fitScale, PAPERS, SQUARE } from './src/geometry';
+import { makePrint } from './src/makePrint';
 import { Print, usePreview } from './src/Print';
 import { canSavePhotos, savePhoto } from './src/savePhoto';
 import { Stage } from './src/Stage';
@@ -27,6 +28,9 @@ const BORDERS = [
   { label: 'Medium', value: 0.07 },
   { label: 'Thick', value: 0.12 },
 ];
+
+const THUMB = { width: 72, height: 72 };
+const SHAPE_ICON = { width: 20, height: 20 };
 
 const plural = (n: number) => `${n} ${n === 1 ? 'photo' : 'photos'}`;
 
@@ -49,6 +53,7 @@ function PhotoBorder() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [border, setBorder] = useState(BORDERS[0].value);
+  const [paper, setPaper] = useState(SQUARE);
   const [film, setFilm] = useState<Film | null>(null);
   const [opening, setOpening] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -102,8 +107,8 @@ function PhotoBorder() {
       // One at a time, so a big selection doesn't run the phone out of memory.
       for (const [i, photo] of photos.entries()) {
         try {
-          const bytes = await makeSquare(photo.uri, border, film);
-          await savePhoto(bytes, `square-${photo.id}.jpg`);
+          const bytes = await makePrint(photo.uri, paper, border, film);
+          await savePhoto(bytes, `photo-border-${photo.id}.jpg`);
         } catch (error) {
           console.warn('Photo failed', error);
           failed.push(photo);
@@ -165,8 +170,16 @@ function PhotoBorder() {
             </View>
 
             <Stage>
-              {(size) => (
-                <Print preview={preview} shape={selected} border={border} film={film} size={size} label={`Photo ${selectedIndex + 1}, ${film?.name ?? 'original colors'}`} />
+              {(box) => (
+                <Print
+                  preview={preview}
+                  shape={selected}
+                  paper={paper}
+                  border={border}
+                  film={film}
+                  box={box}
+                  label={`Photo ${selectedIndex + 1}, ${paper.name}, ${film?.name ?? 'original colors'}`}
+                />
               )}
             </Stage>
 
@@ -204,13 +217,36 @@ function PhotoBorder() {
                     accessibilityState={{ selected: option === film }}
                     style={styles.film}>
                     <View style={[styles.filmPhoto, option === film && styles.chosen]}>
-                      <Print preview={preview} shape={selected} border={0.05} film={option} size={72} />
+                      <Print preview={preview} shape={selected} paper={SQUARE} border={0.05} film={option} box={THUMB} />
                     </View>
                     <Text style={[styles.optionText, option === film && styles.on]}>{name}</Text>
                   </Pressable>
                 );
               })}
             </ScrollView>
+
+            <View style={styles.borders}>
+              <Text style={styles.label}>Shape</Text>
+              {PAPERS.map((option) => {
+                const scale = fitScale(option, SHAPE_ICON);
+                const on = option === paper;
+                return (
+                  <Pressable
+                    key={option.ratio}
+                    disabled={busy}
+                    onPress={() => setPaper(option)}
+                    accessibilityRole="button"
+                    accessibilityLabel={option.name}
+                    accessibilityState={{ selected: on }}
+                    style={[styles.shape, on && styles.borderOn]}>
+                    <View style={styles.shapeIcon}>
+                      <View style={[styles.outline, { width: option.width * scale, height: option.height * scale }, on && styles.chosen]} />
+                    </View>
+                    <Text style={[styles.optionText, on && styles.on]}>{option.ratio}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
 
             <View style={styles.borders}>
               <Text style={styles.label}>Border</Text>
@@ -292,6 +328,9 @@ const styles = StyleSheet.create({
   borders: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 8 },
   label: { fontFamily: REGULAR, fontSize: 15, color: SAGE, marginRight: 'auto' },
   border: { minHeight: 44, minWidth: 76, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderColor: 'transparent' },
+  shape: { minHeight: 52, width: 46, alignItems: 'center', justifyContent: 'center', gap: 2, borderBottomWidth: 2, borderColor: 'transparent' },
+  shapeIcon: { height: 20, justifyContent: 'center' },
+  outline: { borderWidth: 1.5, borderColor: SAGE },
   borderOn: { borderColor: WHITE },
 
   footer: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, gap: 12 },

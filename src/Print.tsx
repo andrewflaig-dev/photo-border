@@ -4,7 +4,7 @@ import { Animated, StyleSheet, Text, View } from 'react-native';
 
 import { drawPrint } from './drawPrint';
 import type { Film } from './films';
-import { fitInSquare, OUTPUT_SIZE } from './geometry';
+import { fitOnPaper, fitScale, type Paper, type Size } from './geometry';
 import { loadPhoto } from './loadPhoto';
 import { REGULAR, SPRUCE } from './theme';
 
@@ -54,18 +54,23 @@ export function usePreview(uri: string | undefined): Preview {
 type Props = {
   preview: Preview;
   /** The photo's own size, which marks its place on the paper while it loads. */
-  shape: { width: number; height: number };
+  shape: Size;
+  paper: Paper;
   border: number;
   film: Film | null;
-  size: number;
+  /** The space to fill. The print is as large as fits in it. */
+  box: Size;
   label?: string;
 };
 
 /** A white-bordered print. The photo fades in on the paper once it has loaded. */
-export function Print({ preview: { image, failed }, shape, border, film, size, label }: Props) {
+export function Print({ preview: { image, failed }, shape, paper, border, film, box, label }: Props) {
+  const scale = fitScale(paper, box);
+  const width = Math.round(paper.width * scale);
+  const height = Math.round(paper.height * scale);
   const picture = useMemo(
-    () => image && createPicture((canvas) => drawPrint(canvas, image, border, film, size), { width: size, height: size }),
-    [image, border, film, size]
+    () => image && createPicture((canvas) => drawPrint(canvas, image, paper, border, film, scale), { width, height }),
+    [image, paper, border, film, scale, width, height]
   );
 
   const opacity = useRef(new Animated.Value(image ? 1 : 0)).current;
@@ -80,10 +85,9 @@ export function Print({ preview: { image, failed }, shape, border, film, size, l
     return () => fade.stop();
   }, [loaded, opacity]);
 
-  const place = shape.width > 0 && shape.height > 0 ? fitInSquare(shape.width, shape.height, border) : null;
-  const scale = size / OUTPUT_SIZE;
+  const place = shape.width > 0 && shape.height > 0 ? fitOnPaper(shape, paper, border) : null;
   return (
-    <View accessible={!!label} accessibilityRole="image" accessibilityLabel={label} style={[styles.paper, { width: size, height: size }]}>
+    <View accessible={!!label} accessibilityRole="image" accessibilityLabel={label} style={[styles.paper, { width, height }]}>
       {place && !loaded && (
         <View
           style={[
@@ -95,7 +99,7 @@ export function Print({ preview: { image, failed }, shape, border, film, size, l
       {failed && label && <Text style={styles.failed}>This photo can’t be opened</Text>}
       {picture && (
         <Animated.View style={{ opacity }}>
-          <Canvas style={{ width: size, height: size }} pointerEvents="none">
+          <Canvas style={{ width, height }} pointerEvents="none">
             <Picture picture={picture} />
           </Canvas>
         </Animated.View>

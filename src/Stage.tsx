@@ -1,14 +1,16 @@
 import { type ReactNode, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-/** Fills the free space and hands its child the largest square that fits. */
-export function Stage({ children }: { children: (size: number) => ReactNode }) {
-  const [size, setSize] = useState(0);
+import type { Size } from './geometry';
+
+/** Takes up the free space and tells its child how much there is, with a margin around it. */
+export function Stage({ children }: { children: (box: Size) => ReactNode }) {
+  const [box, setBox] = useState<Size>({ width: 0, height: 0 });
   return (
     <View
       style={styles.stage}
-      onLayout={({ nativeEvent: { layout } }) => setSize(Math.floor(Math.min(layout.width - 40, layout.height - 16, 640)))}>
-      {size > 0 && children(size)}
+      onLayout={({ nativeEvent: { layout } }) => setBox({ width: Math.floor(Math.min(layout.width - 40, 640)), height: Math.floor(Math.min(layout.height - 16, 800)) })}>
+      {box.width > 0 && box.height > 0 && children(box)}
     </View>
   );
 }
