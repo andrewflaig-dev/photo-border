@@ -10,7 +10,6 @@ import { canSavePhotos, deleteTemp, savePhoto } from './src/savePhoto';
 type Photo = { id: string; uri: string };
 
 const BORDERS = [
-  { label: 'None', value: 0 },
   { label: 'Thin', value: 0.03 },
   { label: 'Medium', value: 0.07 },
   { label: 'Thick', value: 0.12 },
@@ -29,7 +28,7 @@ export default function App() {
 
 function SquarePhotos() {
   const [photos, setPhotos] = useState<Photo[]>([]);
-  const [border, setBorder] = useState(0);
+  const [border, setBorder] = useState(BORDERS[0].value);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -120,7 +119,7 @@ function SquarePhotos() {
         {photos.length > 0 && (
           <>
             <Text style={styles.hint}>{plural(photos.length)} · Tap one to remove it</Text>
-            <Text style={styles.label}>Extra border</Text>
+            <Text style={styles.label}>Border</Text>
             <View style={styles.options}>
               {BORDERS.map(({ label, value }) => (
                 <Pressable
