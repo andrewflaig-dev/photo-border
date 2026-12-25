@@ -19,7 +19,12 @@ export async function savePhoto(bytes: Uint8Array, name: string): Promise<void> 
   }
 }
 
+/** Never throws, so a leftover file can't make a saved photo count as failed. */
 export function deleteTemp(uri: string): void {
-  const file = new File(uri);
-  if (file.exists) file.delete();
+  try {
+    const file = new File(uri);
+    if (file.exists) file.delete();
+  } catch (error) {
+    console.warn('Could not delete a temporary file', error);
+  }
 }

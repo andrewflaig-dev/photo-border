@@ -13,7 +13,7 @@ import { type Film, FILMS } from './src/films';
 import { fitScale, PAPERS, SQUARE } from './src/geometry';
 import { makePrint } from './src/makePrint';
 import { Print, usePreview } from './src/Print';
-import { canSavePhotos, savePhoto } from './src/savePhoto';
+import { canSavePhotos, deleteTemp, savePhoto } from './src/savePhoto';
 import { Stage } from './src/Stage';
 import { BOLD, REGULAR, SAGE, SPRUCE, WHITE } from './src/theme';
 import { Welcome } from './src/Welcome';
@@ -71,6 +71,22 @@ function PhotoBorder() {
   const saving = progress !== null;
   const busy = opening || saving;
 
+  // Android may close the app while the picker is open. The chosen photos are then waiting here.
+  useEffect(() => {
+    ImagePicker.getPendingResultAsync()
+      .then((result) => {
+        if (result && 'assets' in result && result.assets) addPhotos(result.assets);
+      })
+      .catch((error) => console.warn('Could not recover the chosen photos', error));
+  }, []);
+
+  function addPhotos(assets: ImagePicker.ImagePickerAsset[]) {
+    const batch = Date.now();
+    const added = assets.map((asset, i) => ({ id: `${batch}-${i}`, uri: asset.uri, width: asset.width, height: asset.height }));
+    setPhotos((current) => [...current, ...added]);
+    if (added.length) setSelectedId(added[0].id);
+  }
+
   function openCustom() {
     setCustom(custom ?? preset);
     setCustomOn(true);
@@ -80,6 +96,7 @@ function PhotoBorder() {
     const next = photos[selectedIndex + 1] ?? photos[selectedIndex - 1];
     setPhotos(photos.filter((photo) => photo.id !== selected.id));
     setSelectedId(next?.id ?? '');
+    deleteTemp(selected.uri);
   }
 
   async function choosePhotos() {
@@ -94,11 +111,7 @@ function PhotoBorder() {
         selectionLimit: 0,
         quality: 1,
       });
-      if (result.canceled) return;
-      const batch = Date.now();
-      const added = result.assets.map((asset, i) => ({ id: `${batch}-${i}`, uri: asset.uri, width: asset.width, height: asset.height }));
-      setPhotos((current) => [...current, ...added]);
-      setSelectedId(added[0]?.id ?? selectedId);
+      if (!result.canceled) addPhotos(result.assets);
     } catch {
       setMessage("Couldn't open your photos. Please try again.");
     } finally {
@@ -128,6 +141,8 @@ function PhotoBorder() {
       }
       const saved = photos.length - failed.length;
       setPhotos(failed);
+      // The picker made its own copies. They stay until the end, since the strip shows them while saving.
+      photos.filter((photo) => !failed.includes(photo)).forEach((photo) => deleteTemp(photo.uri));
       setMessage(
         failed.length
           ? `Saved ${plural(saved)}. ${plural(failed.length)} didn’t save and can be retried.`
