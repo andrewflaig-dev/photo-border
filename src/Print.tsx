@@ -31,14 +31,15 @@ export function usePreview(uri: string | undefined): Preview {
       return;
     }
     let active = true;
-    loadPhoto(uri, 1080)
+    loadPhoto(uri, 1080, () => active)
       .then((photo) => {
         remember(uri, photo);
         if (active) setLoaded({ uri, photo });
       })
       .catch((error) => {
+        if (!active) return;
         console.warn('Preview failed', error);
-        if (active) setLoaded({ uri, photo: null });
+        setLoaded({ uri, photo: null });
       });
     return () => {
       active = false;

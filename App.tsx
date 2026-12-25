@@ -5,8 +5,8 @@ import { useFonts } from 'expo-font';
 import * as ImagePicker from 'expo-image-picker';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, FlatList, Image, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, AppState, FlatList, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { FILMS } from './src/films';
@@ -15,7 +15,7 @@ import { makePrint } from './src/makePrint';
 import { Print, usePreview } from './src/Print';
 import { recall, remember } from './src/remember';
 import { canSavePhotos, clearOldCopies, deleteTemp, savePhoto, sharePhoto, writePhoto } from './src/savePhoto';
-import { BORDERS, COLORS, NARROWEST_BORDER, readSettings, saveSettings, WIDEST_BORDER } from './src/settings';
+import { COLORS, NARROWEST_BORDER, readSettings, saveSettings, WIDEST_BORDER } from './src/settings';
 import { Stage } from './src/Stage';
 import { withTakenDate } from './src/takenDate';
 import { BOLD, REGULAR, SAGE, SPRUCE, WHITE } from './src/theme';
@@ -29,7 +29,8 @@ SplashScreen.setOptions({ duration: 250, fade: true });
 type Photo = { id: string; uri: string; width: number; height: number; taken: unknown };
 
 const THUMB = { width: 72, height: 72 };
-const SHAPE_ICON = { width: 20, height: 20 };
+const SHAPE_ICON = { width: 28, height: 28 };
+const TABS = ['Filter', 'Shape', 'Border', 'Date'] as const;
 
 const plural = (n: number) => `${n} ${n === 1 ? 'photo' : 'photos'}`;
 
@@ -54,14 +55,13 @@ function PhotoBorder() {
   const [saved, setSaved] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [settings, setSettings] = useState(() => readSettings(recall('settings')));
-  const { preset, custom, customOn, color, paper, film, keepDate } = settings;
-  const border = customOn && custom !== null ? custom : preset;
+  const { border, color, paper, film, keepDate } = settings;
+  const [tab, setTab] = useState<(typeof TABS)[number]>('Filter');
   const [comparing, setComparing] = useState(false);
   const [opening, setOpening] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [message, setMessage] = useState('');
-  const controls = useRef<ScrollViewInstance>(null);
 
   const selectedIndex = Math.max(0, photos.findIndex((photo) => photo.id === selectedId));
   const selected = photos[selectedIndex];
@@ -233,11 +233,10 @@ function PhotoBorder() {
               <View style={styles.barActions}>
                 <TextButton label="Share" onPress={() => share(async () => writePhoto(await print(selected), `photo-border-${selected.id}.jpg`))} disabled={busy} />
                 <TextButton label="Remove" onPress={removeSelected} disabled={busy} />
-                <TextButton label="Add" onPress={choosePhotos} disabled={busy} />
               </View>
             </View>
 
-            <Stage minHeight={200}>
+            <Stage>
               {(box) => (
                 // Hold to see the photo without its filter. Screen readers use the Original button instead.
                 <Pressable accessible={false} onPressIn={() => setComparing(true)} onPressOut={() => setComparing(false)}>
@@ -255,34 +254,43 @@ function PhotoBorder() {
               )}
             </Stage>
 
-            {/* Scrolls on small phones, where not everything fits. The slider opens at the end, so it moves into view. */}
-            <ScrollView
-              ref={controls}
-              style={styles.controls}
-              alwaysBounceVertical={false}
-              onContentSizeChange={() => customOn && controls.current?.scrollToEnd()}>
-              {photos.length > 1 && (
-                <FlatList
-                  horizontal
-                  data={photos}
-                  keyExtractor={(photo) => photo.id}
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.strip}
-                  contentContainerStyle={styles.stripContent}
-                  renderItem={({ item, index }) => (
-                    <Pressable
-                      onPress={() => setSelectedId(item.id)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Show photo ${index + 1}`}
-                      accessibilityState={{ selected: item.id === selected.id }}
-                      style={[styles.thumb, item.id === selected.id && styles.chosen]}>
-                      <Image source={{ uri: item.uri }} style={styles.thumbPhoto} resizeMode="cover" />
-                    </Pressable>
-                  )}
-                />
+            <FlatList
+              horizontal
+              data={photos}
+              keyExtractor={(photo) => photo.id}
+              showsHorizontalScrollIndicator={false}
+              style={styles.strip}
+              contentContainerStyle={styles.stripContent}
+              renderItem={({ item, index }) => (
+                <Pressable
+                  onPress={() => setSelectedId(item.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Show photo ${index + 1}`}
+                  accessibilityState={{ selected: item.id === selected.id }}
+                  style={[styles.thumb, item.id === selected.id && styles.chosen]}>
+                  <Image source={{ uri: item.uri }} style={styles.thumbPhoto} resizeMode="cover" />
+                </Pressable>
               )}
+              ListFooterComponent={
+                <Pressable
+                  onPress={choosePhotos}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add photos"
+                  style={({ pressed }) => [styles.add, (pressed || busy) && styles.dim]}>
+                  <View style={styles.addLine} />
+                  <View style={[styles.addLine, styles.addUp]} />
+                </Pressable>
+              }
+            />
 
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.films}>
+            <View style={styles.panel}>
+              {/* Only hidden, so the filter pictures don't have to be drawn again each time. */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={[styles.strip, tab !== 'Filter' && styles.hidden]}
+                contentContainerStyle={styles.films}>
                 {[null, ...FILMS].map((option) => {
                   const name = option?.name ?? 'Original';
                   return (
@@ -303,75 +311,91 @@ function PhotoBorder() {
                 })}
               </ScrollView>
 
-              <View style={styles.borders}>
-                <Text style={styles.label}>Shape</Text>
-                {PAPERS.map((option) => {
-                  const scale = fitScale(option, SHAPE_ICON);
-                  const on = option === paper;
-                  return (
-                    <Pressable
-                      key={option.ratio}
-                      disabled={busy}
-                      onPress={() => change({ paper: option })}
-                      accessibilityRole="button"
-                      accessibilityLabel={option.name}
-                      accessibilityState={{ selected: on }}
-                      style={[styles.shape, on && styles.borderOn]}>
-                      <View style={styles.shapeIcon}>
-                        <View style={[styles.outline, { width: option.width * scale, height: option.height * scale }, on && styles.chosen]} />
-                      </View>
-                      <Text style={[styles.optionText, on && styles.on]}>{option.ratio}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <View style={styles.borders}>
-                <Text style={styles.label}>Color</Text>
-                {COLORS.map(({ label, value }) => (
-                  <OptionButton key={label} label={label} on={color === value} disabled={busy} onPress={() => change({ color: value })} />
-                ))}
-              </View>
-
-              <View style={styles.borders}>
-                <Text style={styles.label}>Border</Text>
-                {BORDERS.map(({ label, value }) => (
-                  <OptionButton
-                    key={label}
-                    label={label}
-                    on={!customOn && preset === value}
-                    disabled={busy}
-                    onPress={() => change({ preset: value, customOn: false })}
-                  />
-                ))}
-                <OptionButton label="Custom" on={customOn} disabled={busy} onPress={() => change({ custom: custom ?? preset, customOn: true })} />
-              </View>
-              {customOn && (
-                <View style={styles.custom}>
-                  <Slider
-                    style={styles.slider}
-                    value={border}
-                    minimumValue={NARROWEST_BORDER}
-                    maximumValue={WIDEST_BORDER}
-                    step={0.01}
-                    onValueChange={(value) => change({ custom: Math.round(value * 100) / 100 })}
-                    disabled={busy}
-                    tapToSeek
-                    minimumTrackTintColor={WHITE}
-                    maximumTrackTintColor={SAGE}
-                    thumbTintColor={WHITE}
-                    accessibilityLabel="Border width"
-                  />
-                  <Text style={styles.percent}>{Math.round(border * 100)}%</Text>
+              {tab === 'Shape' && (
+                <View style={styles.shapes}>
+                  {PAPERS.map((option) => {
+                    const scale = fitScale(option, SHAPE_ICON);
+                    const on = option === paper;
+                    return (
+                      <Pressable
+                        key={option.ratio}
+                        disabled={busy}
+                        onPress={() => change({ paper: option })}
+                        accessibilityRole="button"
+                        accessibilityLabel={option.name}
+                        accessibilityState={{ selected: on }}
+                        style={styles.shape}>
+                        <View style={styles.shapeIcon}>
+                          <View style={[styles.outline, { width: option.width * scale, height: option.height * scale }, on && styles.outlineOn]} />
+                        </View>
+                        <Text style={[styles.optionText, on && styles.on]}>{option.ratio}</Text>
+                      </Pressable>
+                    );
+                  })}
                 </View>
               )}
 
-              <View style={styles.borders}>
-                <Text style={styles.label}>Date</Text>
-                <OptionButton label="Original" kind="date" on={keepDate} disabled={busy} onPress={() => change({ keepDate: true })} />
-                <OptionButton label="Today" kind="date" on={!keepDate} disabled={busy} onPress={() => change({ keepDate: false })} />
-              </View>
-            </ScrollView>
+              {tab === 'Border' && (
+                <View style={styles.rows}>
+                  <View style={styles.row}>
+                    <Text style={styles.label}>Width</Text>
+                    <Slider
+                      style={styles.slider}
+                      value={border}
+                      minimumValue={NARROWEST_BORDER}
+                      maximumValue={WIDEST_BORDER}
+                      step={0.01}
+                      onValueChange={(value) => change({ border: Math.round(value * 100) / 100 })}
+                      disabled={busy}
+                      tapToSeek
+                      minimumTrackTintColor={WHITE}
+                      maximumTrackTintColor={SAGE}
+                      thumbTintColor={WHITE}
+                      accessibilityLabel="Border width"
+                    />
+                    <Text style={styles.percent}>{Math.round(border * 100)}%</Text>
+                  </View>
+                  <View style={styles.row}>
+                    <Text style={styles.label}>Color</Text>
+                    {COLORS.map(({ label, value }) => (
+                      <Pressable
+                        key={value}
+                        disabled={busy}
+                        onPress={() => change({ color: value })}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${label} border`}
+                        accessibilityState={{ selected: color === value }}
+                        style={[styles.swatch, color === value && styles.chosen]}>
+                        <View style={[styles.swatchColor, { backgroundColor: value }]} />
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              )}
+
+              {tab === 'Date' && (
+                <View style={styles.rows}>
+                  <View style={styles.dates}>
+                    <DateButton label="Original" on={keepDate} disabled={busy} onPress={() => change({ keepDate: true })} />
+                    <DateButton label="Today" on={!keepDate} disabled={busy} onPress={() => change({ keepDate: false })} />
+                  </View>
+                  <Text style={styles.hint}>{keepDate ? 'Copies sort next to the originals' : 'Copies sort with your newest photos'}</Text>
+                </View>
+              )}
+            </View>
+
+            <View style={styles.tabs} accessibilityRole="tablist">
+              {TABS.map((name) => (
+                <Pressable
+                  key={name}
+                  onPress={() => setTab(name)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: name === tab }}
+                  style={styles.tab}>
+                  <Text style={[styles.tabText, name === tab && styles.on]}>{name}</Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
         )}
       </View>
@@ -380,15 +404,15 @@ function PhotoBorder() {
   );
 }
 
-function OptionButton({ label, kind = 'border', on, disabled, onPress }: { label: string; kind?: string; on: boolean; disabled: boolean; onPress: () => void }) {
+function DateButton({ label, on, disabled, onPress }: { label: string; on: boolean; disabled: boolean; onPress: () => void }) {
   return (
     <Pressable
       disabled={disabled}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${label} ${kind}`}
+      accessibilityLabel={`${label} date`}
       accessibilityState={{ selected: on }}
-      style={[styles.border, on && styles.borderOn]}>
+      style={[styles.date, on && styles.chosen]}>
       <Text style={[styles.optionText, on && styles.on]}>{label}</Text>
     </Pressable>
   );
@@ -438,31 +462,47 @@ const styles = StyleSheet.create({
   textButton: { minHeight: 44, justifyContent: 'center' },
   textButtonText: { fontFamily: REGULAR, fontSize: 17, color: WHITE },
 
-  controls: { flexGrow: 0 },
   strip: { flexGrow: 0 },
   stripContent: { gap: 4, paddingHorizontal: 20, paddingVertical: 8 },
   thumb: { width: 48, height: 48, borderWidth: 2, borderColor: 'transparent' },
   thumbPhoto: { width: '100%', height: '100%' },
-
+  add: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  addLine: { position: 'absolute', width: 20, height: 2, backgroundColor: WHITE },
+  addUp: { transform: [{ rotate: '90deg' }] },
   saved: { flexGrow: 0, marginHorizontal: -20 },
   savedPhoto: { width: 72, alignItems: 'center', gap: 4 },
   savedImage: { width: 64, height: 64 },
 
-  films: { gap: 12, paddingHorizontal: 20, paddingTop: 8 },
-  film: { alignItems: 'center', gap: 4 },
-  filmPhoto: { padding: 2, borderWidth: 2, borderColor: 'transparent' },
+  // Every tab has the same height, so the photo doesn't change size when you switch.
+  panel: { minHeight: 120, justifyContent: 'center' },
+  hidden: { display: 'none' },
+  rows: { paddingHorizontal: 20 },
+  row: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  label: { fontFamily: REGULAR, fontSize: 15, color: SAGE, width: 48 },
   optionText: { fontFamily: REGULAR, fontSize: 15, color: SAGE },
 
-  borders: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 8 },
-  label: { fontFamily: REGULAR, fontSize: 15, color: SAGE, marginRight: 'auto' },
-  border: { minHeight: 44, width: 72, flexShrink: 1, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderColor: 'transparent' },
-  custom: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20 },
+  films: { gap: 12, paddingHorizontal: 20 },
+  film: { alignItems: 'center', gap: 4 },
+  filmPhoto: { padding: 2, borderWidth: 2, borderColor: 'transparent' },
+
+  shapes: { flexDirection: 'row', paddingHorizontal: 12 },
+  shape: { flex: 1, minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  shapeIcon: { height: 28, justifyContent: 'center' },
+  outline: { borderWidth: 1.5, borderColor: SAGE },
+  outlineOn: { borderColor: WHITE, backgroundColor: WHITE },
+
   slider: { flex: 1, height: 44 },
   percent: { fontFamily: REGULAR, fontSize: 15, color: WHITE, width: 40, textAlign: 'right' },
-  shape: { minHeight: 52, width: 46, flexShrink: 1, alignItems: 'center', justifyContent: 'center', gap: 2, borderBottomWidth: 2, borderColor: 'transparent' },
-  shapeIcon: { height: 20, justifyContent: 'center' },
-  outline: { borderWidth: 1.5, borderColor: SAGE },
-  borderOn: { borderColor: WHITE },
+  swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  swatchColor: { width: 32, height: 32, borderRadius: 16 },
+
+  dates: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
+  date: { minHeight: 44, minWidth: 112, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent', borderRadius: 4 },
+  hint: { fontFamily: REGULAR, fontSize: 15, color: SAGE, textAlign: 'center', marginTop: 12 },
+
+  tabs: { flexDirection: 'row', paddingHorizontal: 12 },
+  tab: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  tabText: { fontFamily: REGULAR, fontSize: 17, color: SAGE },
 
   footer: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, gap: 12 },
   message: { fontFamily: REGULAR, fontSize: 16, lineHeight: 22, color: WHITE },
