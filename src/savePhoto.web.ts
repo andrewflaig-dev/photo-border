@@ -1,0 +1,15 @@
+// The browser preview downloads files, since websites can't add to a photo library.
+export async function canSavePhotos(): Promise<boolean> {
+  return true;
+}
+
+export async function savePhoto(bytes: Uint8Array, name: string): Promise<void> {
+  const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export function deleteTemp(_uri: string): void {}

@@ -1,0 +1,25 @@
+import { File, Paths } from 'expo-file-system';
+import { Asset, requestPermissionsAsync } from 'expo-media-library';
+import { Platform } from 'react-native';
+
+/** Asks only for permission to add photos, never to read the whole library. */
+export async function canSavePhotos(): Promise<boolean> {
+  // Android 11 and newer let apps add their own photos without asking.
+  if (Platform.OS === 'android' && Platform.Version >= 30) return true;
+  return (await requestPermissionsAsync(true)).granted;
+}
+
+export async function savePhoto(bytes: Uint8Array, name: string): Promise<void> {
+  const file = new File(Paths.cache, name);
+  try {
+    await file.write(bytes);
+    await Asset.create(file.uri);
+  } finally {
+    deleteTemp(file.uri);
+  }
+}
+
+export function deleteTemp(uri: string): void {
+  const file = new File(uri);
+  if (file.exists) file.delete();
+}
