@@ -12,23 +12,35 @@ export async function canSavePhotos(): Promise<boolean> {
   return (await requestPermissionsAsync(true)).granted;
 }
 
-export async function savePhoto(bytes: Uint8Array, name: string): Promise<void> {
-  const file = new File(Paths.cache, name);
-  try {
-    await file.write(bytes);
-    await Asset.create(file.uri);
-  } finally {
-    deleteTemp(file.uri);
-  }
-}
-
-/** Opens the phone's share menu. The file stays until the next start, since the other app may still be reading it. */
-export async function sharePhoto(bytes: Uint8Array, name: string): Promise<void> {
+/** Writes a file that can be shared. It stays until the next start, since the other app may still be reading it. */
+export async function writePhoto(bytes: Uint8Array, name: string): Promise<string> {
   const folder = new Directory(Paths.cache, SHARED);
   folder.create({ idempotent: true });
   const file = new File(folder, name);
-  await file.write(bytes);
-  await shareAsync(file.uri, { mimeType: 'image/jpeg', UTI: 'public.jpeg' });
+  try {
+    await file.write(bytes);
+  } catch (error) {
+    deleteTemp(file.uri);
+    throw error;
+  }
+  return file.uri;
+}
+
+/** Adds a photo to the library. Returns the file it came from, for sharing. */
+export async function savePhoto(bytes: Uint8Array, name: string): Promise<string> {
+  const uri = await writePhoto(bytes, name);
+  try {
+    await Asset.create(uri);
+  } catch (error) {
+    deleteTemp(uri);
+    throw error;
+  }
+  return uri;
+}
+
+/** Opens the phone's share menu. */
+export async function sharePhoto(uri: string): Promise<void> {
+  await shareAsync(uri, { mimeType: 'image/jpeg', UTI: 'public.jpeg' });
 }
 
 /** The first part of a file, enough for a picture's header. */
@@ -41,7 +53,7 @@ export function readStart(uri: string): Uint8Array {
   }
 }
 
-/** Deletes last time's shared files, and picked photos that were left when the app was closed. */
+/** Deletes last time's saved and shared files, and picked photos that were left when the app was closed. */
 export function clearOldCopies(): void {
   for (const name of ['ImagePicker', SHARED]) {
     try {

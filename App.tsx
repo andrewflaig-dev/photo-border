@@ -14,7 +14,7 @@ import { fitScale, PAPERS, SQUARE } from './src/geometry';
 import { makePrint } from './src/makePrint';
 import { Print, usePreview } from './src/Print';
 import { recall, remember } from './src/remember';
-import { canSavePhotos, clearOldCopies, deleteTemp, savePhoto, sharePhoto } from './src/savePhoto';
+import { canSavePhotos, clearOldCopies, deleteTemp, savePhoto, sharePhoto, writePhoto } from './src/savePhoto';
 import { BORDERS, COLORS, NARROWEST_BORDER, readSettings, saveSettings, WIDEST_BORDER } from './src/settings';
 import { Stage } from './src/Stage';
 import { withTakenDate } from './src/takenDate';
@@ -50,9 +50,11 @@ export default function App() {
 
 function PhotoBorder() {
   const [photos, setPhotos] = useState<Photo[]>([]);
+  /** Files saved since photos were last picked, ready to share. */
+  const [saved, setSaved] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [settings, setSettings] = useState(() => readSettings(recall('settings')));
-  const { preset, custom, customOn, color, paper, film } = settings;
+  const { preset, custom, customOn, color, paper, film, keepDate } = settings;
   const border = customOn && custom !== null ? custom : preset;
   const [comparing, setComparing] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -84,18 +86,20 @@ function PhotoBorder() {
     const batch = Date.now();
     const added = assets.map((asset, i) => ({ id: `${batch}-${i}`, uri: asset.uri, width: asset.width, height: asset.height, taken: asset.exif?.DateTimeOriginal }));
     setPhotos((current) => [...current, ...added]);
+    setSaved([]);
     if (added.length) setSelectedId(added[0].id);
   }
 
   const change = (changes: Partial<typeof settings>) => setSettings((current) => ({ ...current, ...changes }));
 
-  const print = async (photo: Photo) => withTakenDate(await makePrint(photo.uri, paper, border, color, film), photo.taken);
+  // Without a date in the file, the photo library uses the current date and time.
+  const print = async (photo: Photo) => withTakenDate(await makePrint(photo.uri, paper, border, color, film), keepDate ? photo.taken : null);
 
-  async function shareSelected() {
+  async function share(getFile: () => string | Promise<string>) {
     setMessage('');
     setSharing(true);
     try {
-      await sharePhoto(await print(selected), `photo-border-${selected.id}.jpg`);
+      await sharePhoto(await getFile());
     } catch (error) {
       console.warn('Sharing failed', error);
       setMessage("Couldn't share this photo. Please try again.");
@@ -137,6 +141,7 @@ function PhotoBorder() {
     setProgress({ done: 0, total: photos.length });
     setMessage('');
     const failed: Photo[] = [];
+    const files: string[] = [];
     try {
       if (!(await canSavePhotos())) {
         setMessage('To save, allow this app to add photos in your phone’s Settings.');
@@ -147,21 +152,21 @@ function PhotoBorder() {
         // iPhones don't let apps draw with the graphics chip in the background, for example with the screen locked.
         if (Platform.OS === 'ios') await whenOnScreen(AppState);
         try {
-          await savePhoto(await print(photo), `photo-border-${photo.id}.jpg`);
+          files.push(await savePhoto(await print(photo), `photo-border-${photo.id}.jpg`));
         } catch (error) {
           console.warn('Photo failed', error);
           failed.push(photo);
         }
         setProgress({ done: i + 1, total: photos.length });
       }
-      const saved = photos.length - failed.length;
       setPhotos(failed);
+      setSaved((current) => [...current, ...files]);
       // The picker made its own copies. They stay until the end, since the strip shows them while saving.
       photos.filter((photo) => !failed.includes(photo)).forEach((photo) => deleteTemp(photo.uri));
       setMessage(
         failed.length
-          ? `Saved ${plural(saved)}. ${plural(failed.length)} didn’t save and can be retried.`
-          : `Saved ${plural(saved)} to your library.`
+          ? `Saved ${plural(files.length)}. ${plural(failed.length)} didn’t save and can be retried.`
+          : `Saved ${plural(files.length)} to your library.`
       );
     } catch (error) {
       console.warn('Saving failed', error);
@@ -177,6 +182,27 @@ function PhotoBorder() {
         <Text style={styles.message} accessibilityLiveRegion="polite">
           {message}
         </Text>
+      )}
+      {!selected && saved.length > 0 && (
+        <FlatList
+          horizontal
+          data={saved}
+          keyExtractor={(uri) => uri}
+          showsHorizontalScrollIndicator={false}
+          style={styles.saved}
+          contentContainerStyle={styles.stripContent}
+          renderItem={({ item, index }) => (
+            <Pressable
+              onPress={() => share(() => item)}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel={`Share saved photo ${index + 1}`}
+              style={({ pressed }) => [styles.savedPhoto, (pressed || busy) && styles.dim]}>
+              <Image source={{ uri: item }} style={styles.savedImage} resizeMode="contain" />
+              <Text style={styles.textButtonText}>Share</Text>
+            </Pressable>
+          )}
+        />
       )}
       {progress ? (
         <SavingBar {...progress} />
@@ -205,7 +231,7 @@ function PhotoBorder() {
                 {selectedIndex + 1} of {photos.length}
               </Text>
               <View style={styles.barActions}>
-                <TextButton label="Share" onPress={shareSelected} disabled={busy} />
+                <TextButton label="Share" onPress={() => share(async () => writePhoto(await print(selected), `photo-border-${selected.id}.jpg`))} disabled={busy} />
                 <TextButton label="Remove" onPress={removeSelected} disabled={busy} />
                 <TextButton label="Add" onPress={choosePhotos} disabled={busy} />
               </View>
@@ -303,14 +329,14 @@ function PhotoBorder() {
               <View style={styles.borders}>
                 <Text style={styles.label}>Color</Text>
                 {COLORS.map(({ label, value }) => (
-                  <BorderButton key={label} label={label} on={color === value} disabled={busy} onPress={() => change({ color: value })} />
+                  <OptionButton key={label} label={label} on={color === value} disabled={busy} onPress={() => change({ color: value })} />
                 ))}
               </View>
 
               <View style={styles.borders}>
                 <Text style={styles.label}>Border</Text>
                 {BORDERS.map(({ label, value }) => (
-                  <BorderButton
+                  <OptionButton
                     key={label}
                     label={label}
                     on={!customOn && preset === value}
@@ -318,7 +344,7 @@ function PhotoBorder() {
                     onPress={() => change({ preset: value, customOn: false })}
                   />
                 ))}
-                <BorderButton label="Custom" on={customOn} disabled={busy} onPress={() => change({ custom: custom ?? preset, customOn: true })} />
+                <OptionButton label="Custom" on={customOn} disabled={busy} onPress={() => change({ custom: custom ?? preset, customOn: true })} />
               </View>
               {customOn && (
                 <View style={styles.custom}>
@@ -339,6 +365,12 @@ function PhotoBorder() {
                   <Text style={styles.percent}>{Math.round(border * 100)}%</Text>
                 </View>
               )}
+
+              <View style={styles.borders}>
+                <Text style={styles.label}>Date</Text>
+                <OptionButton label="Original" kind="date" on={keepDate} disabled={busy} onPress={() => change({ keepDate: true })} />
+                <OptionButton label="Today" kind="date" on={!keepDate} disabled={busy} onPress={() => change({ keepDate: false })} />
+              </View>
             </ScrollView>
           </View>
         )}
@@ -348,13 +380,13 @@ function PhotoBorder() {
   );
 }
 
-function BorderButton({ label, on, disabled, onPress }: { label: string; on: boolean; disabled: boolean; onPress: () => void }) {
+function OptionButton({ label, kind = 'border', on, disabled, onPress }: { label: string; kind?: string; on: boolean; disabled: boolean; onPress: () => void }) {
   return (
     <Pressable
       disabled={disabled}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${label} border`}
+      accessibilityLabel={`${label} ${kind}`}
       accessibilityState={{ selected: on }}
       style={[styles.border, on && styles.borderOn]}>
       <Text style={[styles.optionText, on && styles.on]}>{label}</Text>
@@ -411,6 +443,10 @@ const styles = StyleSheet.create({
   stripContent: { gap: 4, paddingHorizontal: 20, paddingVertical: 8 },
   thumb: { width: 48, height: 48, borderWidth: 2, borderColor: 'transparent' },
   thumbPhoto: { width: '100%', height: '100%' },
+
+  saved: { flexGrow: 0, marginHorizontal: -20 },
+  savedPhoto: { width: 72, alignItems: 'center', gap: 4 },
+  savedImage: { width: 64, height: 64 },
 
   films: { gap: 12, paddingHorizontal: 20, paddingTop: 8 },
   film: { alignItems: 'center', gap: 4 },
