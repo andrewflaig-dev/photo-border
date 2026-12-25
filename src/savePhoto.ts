@@ -1,4 +1,4 @@
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import { Platform } from 'react-native';
 
@@ -26,6 +26,16 @@ export function readStart(uri: string): Uint8Array {
     return handle.readBytesSync(64 * 1024);
   } finally {
     handle.close();
+  }
+}
+
+/** Deletes copies the photo picker made last time, in case the app was closed before they were saved. */
+export function clearPickedPhotos(): void {
+  try {
+    const folder = new Directory(Paths.cache, 'ImagePicker');
+    if (folder.exists) folder.delete();
+  } catch (error) {
+    console.warn('Could not delete old photo copies', error);
   }
 }
 

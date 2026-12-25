@@ -18,3 +18,5 @@ export function deleteTemp(_uri: string): void {}
 export function readStart(_uri: string): Uint8Array {
   return new Uint8Array();
 }
+
+export function clearPickedPhotos(): void {}
