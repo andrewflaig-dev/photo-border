@@ -9,6 +9,7 @@ import { BOLD, REGULAR, SAGE, WHITE } from './theme';
 
 const SHOW_FOR = 6000;
 const FADE = 700;
+const PRIVACY = 'https://github.com/andrewflaig-dev/photo-border/blob/main/PRIVACY.md';
 
 /** One example print. When it is `leaving` it fades out, which uncovers the next one below it. */
 function Example({ image, size, leaving }: { image: ImageSourcePropType; size: number; leaving: boolean }) {
@@ -84,6 +85,9 @@ export function Welcome({ active }: { active: boolean }) {
           Photo Border
         </Text>
         <Text style={styles.intro}>Put a white border on your photos and save them all in the same shape and size.</Text>
+        <Pressable onPress={() => Linking.openURL(PRIVACY)} accessibilityRole="link" style={styles.credit}>
+          <Text style={styles.creditText}>Privacy policy</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -93,7 +97,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   paper: { backgroundColor: 'white' },
   photo: { position: 'absolute' },
-  words: { paddingHorizontal: 20, paddingBottom: 12 },
+  words: { paddingHorizontal: 20, paddingBottom: 0 },
   credit: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   creditText: { fontFamily: REGULAR, fontSize: 13, lineHeight: 18, color: SAGE },
   title: { fontFamily: BOLD, fontSize: 32, lineHeight: 38, color: WHITE, marginTop: 20 },

@@ -23,6 +23,8 @@ Then scan the QR code with your phone (Expo Go app). Sign in to the same Expo ac
 
 Check changes with `npm run typecheck` and `npm test`.
 
+[Privacy policy](PRIVACY.md). Update it if the app ever starts collecting or sending anything.
+
 ## Credits
 
 Start screen photos, all [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) with a white border, film color and grain added:
