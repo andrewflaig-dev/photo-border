@@ -1,6 +1,9 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { Asset, requestPermissionsAsync } from 'expo-media-library';
+import { shareAsync } from 'expo-sharing';
 import { Platform } from 'react-native';
+
+const SHARED = 'shared';
 
 /** Asks only for permission to add photos, never to read the whole library. */
 export async function canSavePhotos(): Promise<boolean> {
@@ -19,6 +22,15 @@ export async function savePhoto(bytes: Uint8Array, name: string): Promise<void> 
   }
 }
 
+/** Opens the phone's share menu. The file stays until the next start, since the other app may still be reading it. */
+export async function sharePhoto(bytes: Uint8Array, name: string): Promise<void> {
+  const folder = new Directory(Paths.cache, SHARED);
+  folder.create({ idempotent: true });
+  const file = new File(folder, name);
+  await file.write(bytes);
+  await shareAsync(file.uri, { mimeType: 'image/jpeg', UTI: 'public.jpeg' });
+}
+
 /** The first part of a file, enough for a picture's header. */
 export function readStart(uri: string): Uint8Array {
   const handle = new File(uri).open();
@@ -29,13 +41,15 @@ export function readStart(uri: string): Uint8Array {
   }
 }
 
-/** Deletes copies the photo picker made last time, in case the app was closed before they were saved. */
-export function clearPickedPhotos(): void {
-  try {
-    const folder = new Directory(Paths.cache, 'ImagePicker');
-    if (folder.exists) folder.delete();
-  } catch (error) {
-    console.warn('Could not delete old photo copies', error);
+/** Deletes last time's shared files, and picked photos that were left when the app was closed. */
+export function clearOldCopies(): void {
+  for (const name of ['ImagePicker', SHARED]) {
+    try {
+      const folder = new Directory(Paths.cache, name);
+      if (folder.exists) folder.delete();
+    } catch (error) {
+      console.warn('Could not delete old photo copies', error);
+    }
   }
 }
 

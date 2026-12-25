@@ -15,13 +15,13 @@ function makeSurface(width: number, height: number, wide: boolean) {
 }
 
 /** Draws a print off screen. `scale` is its size on screen compared to the paper, and `density` the pixels per point. */
-function renderPrint(photo: LoadedPhoto, paper: Paper, border: number, film: Film | null, scale = 1, density = 1): SkImage {
+function renderPrint(photo: LoadedPhoto, paper: Paper, border: number, color: string, film: Film | null, scale = 1, density = 1): SkImage {
   const surface = makeSurface(Math.round(paper.width * scale * density), Math.round(paper.height * scale * density), photo.wide);
   if (!surface) throw new Error('Not enough memory to make this print');
   try {
     const canvas = surface.getCanvas();
     canvas.scale(density, density);
-    drawPrint(canvas, photo.image, paper, border, film, scale);
+    drawPrint(canvas, photo.image, paper, border, color, film, scale);
     surface.flush();
     return surface.makeImageSnapshot();
   } finally {
@@ -30,10 +30,10 @@ function renderPrint(photo: LoadedPhoto, paper: Paper, border: number, film: Fil
 }
 
 /** Returns JPEG bytes of the finished print. The original is never changed. */
-export async function makePrint(uri: string, paper: Paper, border: number, film: Film | null): Promise<Uint8Array> {
+export async function makePrint(uri: string, paper: Paper, border: number, color: string, film: Film | null): Promise<Uint8Array> {
   const photo = await loadPhoto(uri, Math.max(paper.width, paper.height));
   try {
-    const print = renderPrint(photo, paper, border, film);
+    const print = renderPrint(photo, paper, border, color, film);
     try {
       return print.encodeToBytes(ImageFormat.JPEG, 95);
     } finally {
@@ -45,8 +45,8 @@ export async function makePrint(uri: string, paper: Paper, border: number, film:
 }
 
 /** Makes a small print for the screen, as an address that <Image> can show. */
-export function makePreview(photo: LoadedPhoto, paper: Paper, border: number, film: Film | null, scale: number, density: number): string {
-  const print = renderPrint(photo, paper, border, film, scale, density);
+export function makePreview(photo: LoadedPhoto, paper: Paper, border: number, color: string, film: Film | null, scale: number, density: number): string {
+  const print = renderPrint(photo, paper, border, color, film, scale, density);
   try {
     return `data:image/jpeg;base64,${print.encodeToBase64(ImageFormat.JPEG, 92)}`;
   } finally {

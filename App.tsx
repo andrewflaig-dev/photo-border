@@ -9,12 +9,15 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, FlatList, Image, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import { type Film, FILMS } from './src/films';
+import { FILMS } from './src/films';
 import { fitScale, PAPERS, SQUARE } from './src/geometry';
 import { makePrint } from './src/makePrint';
 import { Print, usePreview } from './src/Print';
-import { canSavePhotos, clearPickedPhotos, deleteTemp, savePhoto } from './src/savePhoto';
+import { recall, remember } from './src/remember';
+import { canSavePhotos, clearOldCopies, deleteTemp, savePhoto, sharePhoto } from './src/savePhoto';
+import { BORDERS, COLORS, NARROWEST_BORDER, readSettings, saveSettings, WIDEST_BORDER } from './src/settings';
 import { Stage } from './src/Stage';
+import { withTakenDate } from './src/takenDate';
 import { BOLD, REGULAR, SAGE, SPRUCE, WHITE } from './src/theme';
 import { Welcome } from './src/Welcome';
 import { whenOnScreen } from './src/whenOnScreen';
@@ -23,14 +26,7 @@ import { whenOnScreen } from './src/whenOnScreen';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 SplashScreen.setOptions({ duration: 250, fade: true });
 
-type Photo = { id: string; uri: string; width: number; height: number };
-
-const BORDERS = [
-  { label: 'Thin', value: 0.03 },
-  { label: 'Medium', value: 0.07 },
-  { label: 'Thick', value: 0.12 },
-];
-const WIDEST_BORDER = 0.3;
+type Photo = { id: string; uri: string; width: number; height: number; taken: unknown };
 
 const THUMB = { width: 72, height: 72 };
 const SHAPE_ICON = { width: 20, height: 20 };
@@ -55,14 +51,12 @@ export default function App() {
 function PhotoBorder() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [selectedId, setSelectedId] = useState('');
-  const [preset, setPreset] = useState(BORDERS[0].value);
-  // The slider keeps its place when you switch to Thin, Medium or Thick and back.
-  const [custom, setCustom] = useState<number | null>(null);
-  const [customOn, setCustomOn] = useState(false);
+  const [settings, setSettings] = useState(() => readSettings(recall('settings')));
+  const { preset, custom, customOn, color, paper, film } = settings;
   const border = customOn && custom !== null ? custom : preset;
-  const [paper, setPaper] = useState(SQUARE);
-  const [film, setFilm] = useState<Film | null>(null);
+  const [comparing, setComparing] = useState(false);
   const [opening, setOpening] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [message, setMessage] = useState('');
   const controls = useRef<ScrollViewInstance>(null);
@@ -71,12 +65,14 @@ function PhotoBorder() {
   const selected = photos[selectedIndex];
   const preview = usePreview(selected?.uri);
   const saving = progress !== null;
-  const busy = opening || saving;
+  const busy = opening || sharing || saving;
+
+  useEffect(() => remember('settings', saveSettings(settings)), [settings]);
 
   // Android may close the app while the picker is open. The chosen photos are then waiting here, and
   // are only copied when asked for, so clearing old copies first is safe.
   useEffect(() => {
-    clearPickedPhotos();
+    clearOldCopies();
     ImagePicker.getPendingResultAsync()
       .then((result) => {
         if (result && 'assets' in result && result.assets) addPhotos(result.assets);
@@ -86,14 +82,26 @@ function PhotoBorder() {
 
   function addPhotos(assets: ImagePicker.ImagePickerAsset[]) {
     const batch = Date.now();
-    const added = assets.map((asset, i) => ({ id: `${batch}-${i}`, uri: asset.uri, width: asset.width, height: asset.height }));
+    const added = assets.map((asset, i) => ({ id: `${batch}-${i}`, uri: asset.uri, width: asset.width, height: asset.height, taken: asset.exif?.DateTimeOriginal }));
     setPhotos((current) => [...current, ...added]);
     if (added.length) setSelectedId(added[0].id);
   }
 
-  function openCustom() {
-    setCustom(custom ?? preset);
-    setCustomOn(true);
+  const change = (changes: Partial<typeof settings>) => setSettings((current) => ({ ...current, ...changes }));
+
+  const print = async (photo: Photo) => withTakenDate(await makePrint(photo.uri, paper, border, color, film), photo.taken);
+
+  async function shareSelected() {
+    setMessage('');
+    setSharing(true);
+    try {
+      await sharePhoto(await print(selected), `photo-border-${selected.id}.jpg`);
+    } catch (error) {
+      console.warn('Sharing failed', error);
+      setMessage("Couldn't share this photo. Please try again.");
+    } finally {
+      setSharing(false);
+    }
   }
 
   function removeSelected() {
@@ -115,6 +123,7 @@ function PhotoBorder() {
         orderedSelection: true,
         selectionLimit: 0,
         quality: 1,
+        exif: true,
       });
       if (!result.canceled) addPhotos(result.assets);
     } catch {
@@ -138,8 +147,7 @@ function PhotoBorder() {
         // iPhones don't let apps draw with the graphics chip in the background, for example with the screen locked.
         if (Platform.OS === 'ios') await whenOnScreen(AppState);
         try {
-          const bytes = await makePrint(photo.uri, paper, border, film);
-          await savePhoto(bytes, `photo-border-${photo.id}.jpg`);
+          await savePhoto(await print(photo), `photo-border-${photo.id}.jpg`);
         } catch (error) {
           console.warn('Photo failed', error);
           failed.push(photo);
@@ -197,22 +205,27 @@ function PhotoBorder() {
                 {selectedIndex + 1} of {photos.length}
               </Text>
               <View style={styles.barActions}>
+                <TextButton label="Share" onPress={shareSelected} disabled={busy} />
                 <TextButton label="Remove" onPress={removeSelected} disabled={busy} />
-                <TextButton label="Add photos" onPress={choosePhotos} disabled={busy} />
+                <TextButton label="Add" onPress={choosePhotos} disabled={busy} />
               </View>
             </View>
 
             <Stage minHeight={200}>
               {(box) => (
-                <Print
-                  preview={preview}
-                  shape={selected}
-                  paper={paper}
-                  border={border}
-                  film={film}
-                  box={box}
-                  label={`Photo ${selectedIndex + 1}, ${paper.name}, ${film?.name ?? 'original colors'}`}
-                />
+                // Hold to see the photo without its filter. Screen readers use the Original button instead.
+                <Pressable accessible={false} onPressIn={() => setComparing(true)} onPressOut={() => setComparing(false)}>
+                  <Print
+                    preview={preview}
+                    shape={selected}
+                    paper={paper}
+                    border={border}
+                    color={color}
+                    film={comparing ? null : film}
+                    box={box}
+                    label={`Photo ${selectedIndex + 1}, ${paper.name}, ${film?.name ?? 'original colors'}`}
+                  />
+                </Pressable>
               )}
             </Stage>
 
@@ -250,13 +263,13 @@ function PhotoBorder() {
                     <Pressable
                       key={name}
                       disabled={busy}
-                      onPress={() => setFilm(option)}
+                      onPress={() => change({ film: option })}
                       accessibilityRole="button"
                       accessibilityLabel={`${name} filter`}
                       accessibilityState={{ selected: option === film }}
                       style={styles.film}>
                       <View style={[styles.filmPhoto, option === film && styles.chosen]}>
-                        <Print preview={preview} shape={selected} paper={SQUARE} border={0.05} film={option} box={THUMB} />
+                        <Print preview={preview} shape={selected} paper={SQUARE} border={0.05} color={color} film={option} box={THUMB} />
                       </View>
                       <Text style={[styles.optionText, option === film && styles.on]}>{name}</Text>
                     </Pressable>
@@ -273,7 +286,7 @@ function PhotoBorder() {
                     <Pressable
                       key={option.ratio}
                       disabled={busy}
-                      onPress={() => setPaper(option)}
+                      onPress={() => change({ paper: option })}
                       accessibilityRole="button"
                       accessibilityLabel={option.name}
                       accessibilityState={{ selected: on }}
@@ -288,6 +301,13 @@ function PhotoBorder() {
               </View>
 
               <View style={styles.borders}>
+                <Text style={styles.label}>Color</Text>
+                {COLORS.map(({ label, value }) => (
+                  <BorderButton key={label} label={label} on={color === value} disabled={busy} onPress={() => change({ color: value })} />
+                ))}
+              </View>
+
+              <View style={styles.borders}>
                 <Text style={styles.label}>Border</Text>
                 {BORDERS.map(({ label, value }) => (
                   <BorderButton
@@ -295,23 +315,20 @@ function PhotoBorder() {
                     label={label}
                     on={!customOn && preset === value}
                     disabled={busy}
-                    onPress={() => {
-                      setPreset(value);
-                      setCustomOn(false);
-                    }}
+                    onPress={() => change({ preset: value, customOn: false })}
                   />
                 ))}
-                <BorderButton label="Custom" on={customOn} disabled={busy} onPress={openCustom} />
+                <BorderButton label="Custom" on={customOn} disabled={busy} onPress={() => change({ custom: custom ?? preset, customOn: true })} />
               </View>
               {customOn && (
                 <View style={styles.custom}>
                   <Slider
                     style={styles.slider}
                     value={border}
-                    minimumValue={0.01}
+                    minimumValue={NARROWEST_BORDER}
                     maximumValue={WIDEST_BORDER}
                     step={0.01}
-                    onValueChange={(value) => setCustom(Math.round(value * 100) / 100)}
+                    onValueChange={(value) => change({ custom: Math.round(value * 100) / 100 })}
                     disabled={busy}
                     tapToSeek
                     minimumTrackTintColor={WHITE}

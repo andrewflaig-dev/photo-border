@@ -56,6 +56,7 @@ type Props = {
   shape: Size;
   paper: Paper;
   border: number;
+  color: string;
   film: Film | null;
   /** The space to fill. The print is as large as fits in it. */
   box: Size;
@@ -63,10 +64,10 @@ type Props = {
 };
 
 /**
- * A white-bordered print. It is an ordinary picture made the same way as the saved file, and the
+ * A print with its border. It is an ordinary picture made the same way as the saved file, and the
  * photo's place on the paper stays gray until the picture is there, so it can't end up blank.
  */
-export function Print({ preview: { photo, failed }, shape, paper, border, film, box, label }: Props) {
+export function Print({ preview: { photo, failed }, shape, paper, border, color, film, box, label }: Props) {
   const scale = fitScale(paper, box);
   const [shown, setShown] = useState<{ photo: LoadedPhoto; uri: string; paper: Paper; border: number; scale: number } | null>(null);
   const [broken, setBroken] = useState(false);
@@ -79,7 +80,7 @@ export function Print({ preview: { photo, failed }, shape, paper, border, film, 
     const timer = setTimeout(() => {
       try {
         // Two pixels per point looks sharp and draws about twice as fast as three.
-        const uri = makePreview(photo, paper, border, film, scale, Math.min(PixelRatio.get(), 2));
+        const uri = makePreview(photo, paper, border, color, film, scale, Math.min(PixelRatio.get(), 2));
         setShown({ photo, uri, paper, border, scale });
         setBroken(false);
       } catch (error) {
@@ -88,7 +89,7 @@ export function Print({ preview: { photo, failed }, shape, paper, border, film, 
       }
     }, onlyBorder ? 120 : 0);
     return () => clearTimeout(timer);
-  }, [photo, paper, border, film, scale]);
+  }, [photo, paper, border, color, film, scale]);
 
   // Until the new picture is ready, the last one of the same photo stays up on its own paper, with
   // the photo part resized to fit the new border.
@@ -102,7 +103,7 @@ export function Print({ preview: { photo, failed }, shape, paper, border, film, 
   const resize = place && drawn ? place.width / drawn.width : 1;
   const unavailable = failed || (broken && !current);
   return (
-    <View accessible={!!label} accessibilityRole="image" accessibilityLabel={label} style={[styles.paper, { width, height }]}>
+    <View accessible={!!label} accessibilityRole="image" accessibilityLabel={label} style={[styles.paper, { width, height, backgroundColor: unavailable ? 'white' : color }]}>
       {place && !unavailable && (
         <View
           style={[
@@ -130,7 +131,7 @@ export function Print({ preview: { photo, failed }, shape, paper, border, film, 
 }
 
 const styles = StyleSheet.create({
-  paper: { backgroundColor: 'white', justifyContent: 'center' },
+  paper: { justifyContent: 'center' },
   photo: { position: 'absolute', overflow: 'hidden', backgroundColor: '#dfe2db' },
   failed: { fontFamily: REGULAR, fontSize: 17, color: SPRUCE, textAlign: 'center' },
 });
