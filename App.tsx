@@ -4,10 +4,10 @@ import { useFonts } from 'expo-font';
 import * as ImagePicker from 'expo-image-picker';
 import { StatusBar } from 'expo-status-bar';
 import { type ReactNode, useState } from 'react';
-import { FlatList, Image, ImageBackground, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import { LOOKS } from './src/looks';
+import { type Film, FILMS } from './src/films';
 import { makeSquare } from './src/makeSquare';
 import { Print, usePreview } from './src/Print';
 import { canSavePhotos, savePhoto } from './src/savePhoto';
@@ -27,7 +27,7 @@ export default function App() {
   if (!ready && !fontError) return null;
   return (
     <SafeAreaProvider>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
       <SquarePhotos />
     </SafeAreaProvider>
   );
@@ -37,7 +37,7 @@ function SquarePhotos() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [border, setBorder] = useState(BORDERS[0].value);
-  const [look, setLook] = useState(LOOKS[0]);
+  const [film, setFilm] = useState<Film | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -84,7 +84,7 @@ function SquarePhotos() {
       for (const [i, photo] of photos.entries()) {
         setMessage(`Saving ${i + 1} of ${photos.length}…`);
         try {
-          const bytes = await makeSquare(photo.uri, border, look);
+          const bytes = await makeSquare(photo.uri, border, film);
           await savePhoto(bytes, `square-${photo.id}.jpg`);
         } catch (error) {
           console.warn('Photo failed', error);
@@ -109,7 +109,7 @@ function SquarePhotos() {
   const footer = (
     <View style={styles.footer}>
       {message !== '' && (
-        <Text style={[styles.message, !selected && styles.messageOnPhoto]} accessibilityLiveRegion="polite">
+        <Text style={styles.message} accessibilityLiveRegion="polite">
           {message}
         </Text>
       )}
@@ -117,30 +117,37 @@ function SquarePhotos() {
         onPress={selected ? saveAll : choosePhotos}
         disabled={saving}
         accessibilityRole="button"
-        style={({ pressed }) => [styles.sign, (pressed || saving) && styles.signPressed]}>
-        <Text style={styles.signText}>{saving ? 'Saving…' : selected ? `Save ${plural(photos.length)}` : 'Choose photos'}</Text>
+        style={({ pressed }) => [styles.button, (pressed || saving) && styles.buttonPressed]}>
+        <Text style={styles.buttonText}>{saving ? 'Saving…' : selected ? `Save ${plural(photos.length)}` : 'Choose photos'}</Text>
       </Pressable>
     </View>
   );
 
   if (!selected) {
     return (
-      <ImageBackground source={require('./assets/blue-ridge.jpg')} style={styles.screen} imageStyle={styles.fill} resizeMode="cover">
-        <SafeAreaView style={styles.screen}>
-          <View style={styles.welcome}>
-            <Text style={styles.title} accessibilityRole="header">
-              Square Photos
-            </Text>
-            <Text style={styles.intro}>White borders and old-time color for the pictures you already have</Text>
-          </View>
-          {footer}
-        </SafeAreaView>
-      </ImageBackground>
+      <SafeAreaView style={styles.screen}>
+        <Stage>
+          {(size) => (
+            <Image
+              source={require('./assets/farm.jpg')}
+              style={{ width: size, height: size }}
+              accessibilityLabel="Two silos and red barns at the end of a grass track, printed with a white border"
+            />
+          )}
+        </Stage>
+        <View style={styles.welcome}>
+          <Text style={styles.credit}>Photo: Don O’Brien, CC BY 2.0, edited</Text>
+          <Text style={styles.title} accessibilityRole="header">
+            Square Photos
+          </Text>
+          <Text style={styles.intro}>Put a white border on your photos and save them all as the same size square.</Text>
+        </View>
+        {footer}
+      </SafeAreaView>
     );
   }
 
   return (
-    <ImageBackground source={require('./assets/paper.jpg')} style={styles.screen} imageStyle={styles.fill} resizeMode="repeat">
       <SafeAreaView style={styles.screen}>
         <View style={styles.bar}>
           <Text style={styles.count}>
@@ -154,9 +161,7 @@ function SquarePhotos() {
 
         <Stage>
           {(size) => (
-            <View style={styles.lifted}>
-              <Print photo={preview} border={border} look={look} size={size} label={`Photo ${selectedIndex + 1}, ${look.label}`} />
-            </View>
+            <Print photo={preview} border={border} film={film} size={size} label={`Photo ${selectedIndex + 1}, ${film?.name ?? 'original colors'}`} />
           )}
         </Stage>
 
@@ -175,28 +180,31 @@ function SquarePhotos() {
                 accessibilityLabel={`Show photo ${index + 1}`}
                 accessibilityState={{ selected: item.id === selected.id }}
                 style={[styles.thumb, item.id === selected.id && styles.chosen]}>
-                <Image source={{ uri: item.uri }} style={styles.thumbPhoto} resizeMode="contain" />
+                <Image source={{ uri: item.uri }} style={styles.thumbPhoto} resizeMode="cover" />
               </Pressable>
             )}
           />
         )}
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.looks}>
-          {LOOKS.map((option) => (
-            <Pressable
-              key={option.id}
-              disabled={saving}
-              onPress={() => setLook(option)}
-              accessibilityRole="button"
-              accessibilityLabel={`${option.label} look`}
-              accessibilityState={{ selected: option.id === look.id }}
-              style={styles.look}>
-              <View style={[styles.lookPhoto, option.id === look.id && styles.chosen]}>
-                <Print photo={preview} border={0.05} look={option} size={64} />
-              </View>
-              <Text style={[styles.lookText, option.id === look.id && styles.on]}>{option.label}</Text>
-            </Pressable>
-          ))}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.films}>
+          {[null, ...FILMS].map((option) => {
+            const name = option?.name ?? 'Original';
+            return (
+              <Pressable
+                key={name}
+                disabled={saving}
+                onPress={() => setFilm(option)}
+                accessibilityRole="button"
+                accessibilityLabel={`${name} filter`}
+                accessibilityState={{ selected: option === film }}
+                style={styles.film}>
+                <View style={[styles.filmPhoto, option === film && styles.chosen]}>
+                  <Print photo={preview} border={0.05} film={option} size={72} />
+                </View>
+                <Text style={[styles.optionText, option === film && styles.on]}>{name}</Text>
+              </Pressable>
+            );
+          })}
         </ScrollView>
 
         <View style={styles.borders}>
@@ -210,14 +218,13 @@ function SquarePhotos() {
               accessibilityLabel={`${label} border`}
               accessibilityState={{ selected: border === value }}
               style={[styles.border, border === value && styles.borderOn]}>
-              <Text style={[styles.lookText, border === value && styles.on]}>{label}</Text>
+              <Text style={[styles.optionText, border === value && styles.on]}>{label}</Text>
             </Pressable>
           ))}
         </View>
 
         {footer}
       </SafeAreaView>
-    </ImageBackground>
   );
 }
 
@@ -245,53 +252,50 @@ function TextButton({ label, onPress, disabled }: { label: string; onPress: () =
   );
 }
 
-// Walnut and cream are the colors of a routed wood park sign; the paper is an old album page.
-const WALNUT = '#4a3222';
-const CREAM = '#f6ecd6';
-const INK = '#33271d';
-const FADED_INK = '#66543f';
+// Spruce green, so the white prints are the brightest thing on screen.
+const SPRUCE = '#2f3a33';
+const WHITE = '#f3f4ef';
+const SAGE = '#b4beb2';
 const REGULAR = 'NationalPark_500Medium';
 const BOLD = 'NationalPark_700Bold';
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  fill: { width: '100%', height: '100%' },
+  screen: { flex: 1, backgroundColor: SPRUCE },
   dim: { opacity: 0.5 },
-  on: { color: INK, fontFamily: BOLD },
-  chosen: { borderColor: WALNUT },
+  on: { color: WHITE },
+  chosen: { borderColor: WHITE },
 
-  welcome: { flex: 1, paddingHorizontal: 24, paddingTop: 56 },
-  title: { fontFamily: BOLD, fontSize: 46, lineHeight: 50, color: INK, maxWidth: 260 },
-  intro: { fontFamily: REGULAR, fontSize: 19, lineHeight: 27, color: INK, marginTop: 16, maxWidth: 300 },
+  welcome: { paddingHorizontal: 20, paddingBottom: 12 },
+  credit: { fontFamily: REGULAR, fontSize: 13, lineHeight: 18, color: SAGE },
+  title: { fontFamily: BOLD, fontSize: 32, lineHeight: 38, color: WHITE, marginTop: 28 },
+  intro: { fontFamily: REGULAR, fontSize: 17, lineHeight: 24, color: WHITE, marginTop: 8, maxWidth: 330 },
 
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, paddingHorizontal: 20 },
   barActions: { flexDirection: 'row', gap: 24 },
-  count: { fontFamily: REGULAR, fontSize: 17, color: FADED_INK },
+  count: { fontFamily: REGULAR, fontSize: 17, color: SAGE },
   textButton: { minHeight: 44, justifyContent: 'center' },
-  textButtonText: { fontFamily: REGULAR, fontSize: 17, color: INK },
+  textButtonText: { fontFamily: REGULAR, fontSize: 17, color: WHITE },
 
   stage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  lifted: { boxShadow: '0 2px 10px rgba(51, 39, 29, 0.28)' },
 
   strip: { flexGrow: 0 },
-  stripContent: { gap: 6, paddingHorizontal: 20, paddingVertical: 8 },
-  thumb: { width: 48, height: 48, padding: 2, backgroundColor: 'white', borderWidth: 2, borderColor: 'white' },
+  stripContent: { gap: 4, paddingHorizontal: 20, paddingVertical: 8 },
+  thumb: { width: 48, height: 48, borderWidth: 2, borderColor: 'transparent' },
   thumbPhoto: { width: '100%', height: '100%' },
 
-  looks: { flexGrow: 1, justifyContent: 'space-between', gap: 12, paddingHorizontal: 20, paddingTop: 8 },
-  look: { alignItems: 'center', gap: 4 },
-  lookPhoto: { padding: 1, borderWidth: 2, borderColor: 'transparent' },
-  lookText: { fontFamily: REGULAR, fontSize: 15, color: FADED_INK },
+  films: { gap: 12, paddingHorizontal: 20, paddingTop: 8 },
+  film: { alignItems: 'center', gap: 4 },
+  filmPhoto: { padding: 2, borderWidth: 2, borderColor: 'transparent' },
+  optionText: { fontFamily: REGULAR, fontSize: 15, color: SAGE },
 
   borders: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 8 },
-  label: { fontFamily: REGULAR, fontSize: 15, color: FADED_INK, marginRight: 'auto' },
+  label: { fontFamily: REGULAR, fontSize: 15, color: SAGE, marginRight: 'auto' },
   border: { minHeight: 44, minWidth: 76, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderColor: 'transparent' },
-  borderOn: { borderColor: WALNUT },
+  borderOn: { borderColor: WHITE },
 
   footer: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, gap: 12 },
-  message: { fontFamily: REGULAR, fontSize: 16, lineHeight: 22, color: INK },
-  messageOnPhoto: { color: CREAM },
-  sign: { minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 6, backgroundColor: WALNUT, borderWidth: 2, borderColor: CREAM },
-  signPressed: { backgroundColor: '#5d4230' },
-  signText: { fontFamily: BOLD, fontSize: 20, color: CREAM },
+  message: { fontFamily: REGULAR, fontSize: 16, lineHeight: 22, color: WHITE },
+  button: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 4, backgroundColor: WHITE },
+  buttonPressed: { backgroundColor: SAGE },
+  buttonText: { fontFamily: BOLD, fontSize: 18, color: SPRUCE },
 });

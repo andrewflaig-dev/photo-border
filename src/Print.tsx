@@ -3,8 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { drawPrint } from './drawPrint';
+import type { Film } from './films';
 import { loadPhoto } from './loadPhoto';
-import type { Look } from './looks';
 
 /** Loads a screen-sized copy of a photo for previews. */
 export function usePreview(uri: string | undefined): SkImage | null {
@@ -22,11 +22,11 @@ export function usePreview(uri: string | undefined): SkImage | null {
   return loaded && loaded.uri === uri ? loaded.image : null;
 }
 
-export function Print(props: { photo: SkImage | null; border: number; look: Look; size: number; label?: string }) {
-  const { photo, border, look, size, label } = props;
+export function Print(props: { photo: SkImage | null; border: number; film: Film | null; size: number; label?: string }) {
+  const { photo, border, film, size, label } = props;
   const picture = useMemo(
-    () => photo && createPicture((canvas) => drawPrint(canvas, photo, border, look, size), { width: size, height: size }),
-    [photo, border, look, size]
+    () => photo && createPicture((canvas) => drawPrint(canvas, photo, border, film, size), { width: size, height: size }),
+    [photo, border, film, size]
   );
   return (
     <View accessible={!!label} accessibilityRole="image" accessibilityLabel={label} style={[styles.paper, { width: size, height: size }]}>
