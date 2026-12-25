@@ -1,8 +1,9 @@
-import { ImageFormat, type SkImage, Skia } from '@shopify/react-native-skia';
+import { AlphaType, ColorType, ImageFormat, type SkImage, Skia } from '@shopify/react-native-skia';
 
+import type { Pixels } from './color';
 import { drawPrint } from './drawPrint';
 import type { Film } from './films';
-import type { Paper } from './geometry';
+import { fitOnPaper, type Paper } from './geometry';
 import { type LoadedPhoto, loadPhoto } from './loadPhoto';
 
 /**
@@ -49,6 +50,19 @@ export function makePreview(photo: LoadedPhoto, paper: Paper, border: number, co
   const print = renderPrint(photo, paper, border, color, film, scale, density);
   try {
     return `data:image/jpeg;base64,${print.encodeToBase64(ImageFormat.JPEG, 92)}`;
+  } finally {
+    print.dispose();
+  }
+}
+
+/** The colors of a photo with its filter, for the eyedropper. It is small and has no grain or border. */
+export function readPixels(photo: LoadedPhoto, film: Film | null): Pixels {
+  const { width, height } = fitOnPaper({ width: photo.image.width(), height: photo.image.height() }, { width: 400, height: 400 }, 0);
+  const print = renderPrint(photo, { ratio: '', name: '', width, height }, 0, '#ffffff', film && { ...film, grain: 0 });
+  try {
+    const data = print.readPixels(0, 0, { width, height, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul });
+    if (!data) throw new Error('No pixels');
+    return { width, height, data };
   } finally {
     print.dispose();
   }

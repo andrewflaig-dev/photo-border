@@ -7,7 +7,7 @@ import { readSettings, saveSettings } from './settings.ts';
 const defaults = { border: 0.03, color: '#ffffff', paper: PAPERS[0], film: null, keepDate: true };
 
 test('settings come back as they were saved', () => {
-  const settings = { border: 0.2, color: '#000000', paper: PAPERS[3], film: FILMS[2], keepDate: false };
+  const settings = { border: 0.2, color: '#7a4b2c', paper: PAPERS[3], film: FILMS[2], keepDate: false };
   assert.deepEqual(readSettings(saveSettings(settings)), settings);
   assert.deepEqual(readSettings(saveSettings(defaults)), defaults);
 });

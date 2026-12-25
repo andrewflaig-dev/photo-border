@@ -1,3 +1,4 @@
+import { isColor } from './color.ts';
 import { type Film, FILMS } from './films.ts';
 import { type Paper, PAPERS } from './geometry.ts';
 
@@ -14,6 +15,7 @@ export const COLORS = [
 export type Settings = {
   /** Its width, as a fraction of the paper's short side. */
   border: number;
+  /** Six lowercase digits, like #f4ecd8. */
   color: string;
   paper: Paper;
   film: Film | null;
@@ -31,7 +33,7 @@ export function readSettings(text: string): Settings {
   } catch {}
   return {
     border: typeof saved.border === 'number' && saved.border >= NARROWEST_BORDER && saved.border <= WIDEST_BORDER ? saved.border : USUAL_BORDER,
-    color: (COLORS.find(({ value }) => value === saved.color) ?? COLORS[0]).value,
+    color: isColor(saved.color) ? saved.color : COLORS[0].value,
     paper: PAPERS.find(({ ratio }) => ratio === saved.paper) ?? PAPERS[0],
     film: FILMS.find(({ name }) => name === saved.film) ?? null,
     keepDate: saved.keepDate !== false,

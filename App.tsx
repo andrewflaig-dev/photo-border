@@ -9,9 +9,11 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, FlatList, Image, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
+import { hsvToHex } from './src/color';
 import { FILMS } from './src/films';
 import { fitScale, PAPERS, SQUARE } from './src/geometry';
 import { makePrint } from './src/makePrint';
+import { Mixer } from './src/Mixer';
 import { Print, usePreview } from './src/Print';
 import { recall, remember } from './src/remember';
 import { canSavePhotos, clearOldCopies, deleteTemp, savePhoto, sharePhoto, writePhoto } from './src/savePhoto';
@@ -39,6 +41,7 @@ type Photo = {
 const TRACK = '#4a574e';
 const THUMB = { width: 72, height: 72 };
 const SHAPE_ICON = { width: 28, height: 28 };
+const RAINBOW = [0, 45, 130, 200, 250, 310].map((h) => hsvToHex({ h, s: 0.65, v: 0.9 }));
 const TABS = ['Filter', 'Shape', 'Border', 'Date'] as const;
 
 const plural = (n: number) => `${n} ${n === 1 ? 'photo' : 'photos'}`;
@@ -65,6 +68,10 @@ function PhotoBorder() {
   const [selectedId, setSelectedId] = useState('');
   const [settings, setSettings] = useState(() => readSettings(recall('settings')));
   const [tab, setTab] = useState<(typeof TABS)[number]>('Filter');
+  /** The sliders for a custom border color are open. */
+  const [mixing, setMixing] = useState(false);
+  /** The eyedropper is on. */
+  const [picking, setPicking] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [opening, setOpening] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -77,6 +84,7 @@ function PhotoBorder() {
   const preview = usePreview(selected?.uri);
   const saving = progress !== null;
   const busy = opening || sharing || saving;
+  const customColor = !COLORS.some(({ value }) => value === color);
 
   useEffect(() => remember('settings', saveSettings(settings)), [settings]);
 
@@ -127,6 +135,7 @@ function PhotoBorder() {
 
   function removeSelected() {
     setMessage('');
+    setPicking(false);
     const next = photos[selectedIndex + 1] ?? photos[selectedIndex - 1];
     setPhotos(photos.filter((photo) => photo.id !== selected.id));
     setSelectedId(next?.id ?? '');
@@ -155,6 +164,7 @@ function PhotoBorder() {
   }
 
   async function saveAll() {
+    setPicking(false);
     setProgress({ done: 0, total: photos.length });
     setMessage('');
     const failed: Photo[] = [];
@@ -266,6 +276,7 @@ function PhotoBorder() {
                     film={comparing ? null : film}
                     box={box}
                     label={`Photo ${selectedIndex + 1}, ${paper.name}, ${film?.name ?? 'original colors'}`}
+                    onPick={picking && !busy ? (color) => change({ color }) : undefined}
                   />
                 </Pressable>
               )}
@@ -368,26 +379,42 @@ function PhotoBorder() {
                 </View>
               )}
 
-              {tab === 'Border' && (
-                <View style={styles.rows}>
-                  <View style={styles.row}>
-                    <Text style={styles.label}>Width</Text>
-                    <Slider
-                      style={styles.slider}
-                      value={border}
-                      minimumValue={NARROWEST_BORDER}
-                      maximumValue={WIDEST_BORDER}
-                      step={0.01}
-                      onValueChange={(value) => change({ border: Math.round(value * 100) / 100 })}
-                      disabled={busy}
-                      tapToSeek
-                      minimumTrackTintColor={WHITE}
-                      maximumTrackTintColor={SAGE}
-                      thumbTintColor={WHITE}
-                      accessibilityLabel="Border width"
-                    />
-                    <Text style={styles.percent}>{Math.round(border * 100)}%</Text>
+              {tab === 'Border' && mixing && (
+                <View style={styles.mixer}>
+                  <Mixer color={color} disabled={busy} onChange={(color) => change({ color })} />
+                  <View style={styles.mixerSide}>
+                    <EyedropperButton on={picking} disabled={busy} onPress={() => setPicking(!picking)} />
+                    <TextButton label="Done" onPress={() => setMixing(false)} disabled={false} />
                   </View>
+                </View>
+              )}
+
+              {tab === 'Border' && !mixing && (
+                <View style={styles.rows}>
+                  {picking ? (
+                    <View style={styles.row}>
+                      <Text style={[styles.optionText, styles.on]}>Drag across the photo to pick a color</Text>
+                    </View>
+                  ) : (
+                    <View style={styles.row}>
+                      <Text style={styles.label}>Width</Text>
+                      <Slider
+                        style={styles.slider}
+                        value={border}
+                        minimumValue={NARROWEST_BORDER}
+                        maximumValue={WIDEST_BORDER}
+                        step={0.01}
+                        onValueChange={(value) => change({ border: Math.round(value * 100) / 100 })}
+                        disabled={busy}
+                        tapToSeek
+                        minimumTrackTintColor={WHITE}
+                        maximumTrackTintColor={SAGE}
+                        thumbTintColor={WHITE}
+                        accessibilityLabel="Border width"
+                      />
+                      <Text style={styles.percent}>{Math.round(border * 100)}%</Text>
+                    </View>
+                  )}
                   <View style={styles.row}>
                     <Text style={styles.label}>Color</Text>
                     {COLORS.map(({ label, value }) => (
@@ -402,6 +429,20 @@ function PhotoBorder() {
                         <View style={[styles.swatchColor, { backgroundColor: value }]} />
                       </Pressable>
                     ))}
+                    <Pressable
+                      disabled={busy}
+                      onPress={() => setMixing(true)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Custom border color"
+                      accessibilityState={{ selected: customColor }}
+                      style={[styles.swatch, customColor && styles.chosen]}>
+                      <View style={[styles.swatchColor, styles.rainbow]}>
+                        {(customColor ? [color] : RAINBOW).map((stripe) => (
+                          <View key={stripe} style={{ flex: 1, backgroundColor: stripe }} />
+                        ))}
+                      </View>
+                    </Pressable>
+                    <EyedropperButton on={picking} disabled={busy} onPress={() => setPicking(!picking)} />
                   </View>
                 </View>
               )}
@@ -421,7 +462,11 @@ function PhotoBorder() {
               {TABS.map((name) => (
                 <Pressable
                   key={name}
-                  onPress={() => setTab(name)}
+                  onPress={() => {
+                    setTab(name);
+                    setMixing(false);
+                    setPicking(false);
+                  }}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: name === tab }}
                   style={styles.tab}>
@@ -434,6 +479,20 @@ function PhotoBorder() {
       </View>
       {footer}
     </SafeAreaView>
+  );
+}
+
+function EyedropperButton({ on, disabled, onPress }: { on: boolean; disabled: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Pick a border color from the photo"
+      accessibilityState={{ selected: on }}
+      style={[styles.swatch, on && styles.eyedropperOn]}>
+      <Image source={require('./assets/eyedropper.png')} style={styles.eyedropper} tintColor={on ? SPRUCE : WHITE} />
+    </Pressable>
   );
 }
 
@@ -528,8 +587,14 @@ const styles = StyleSheet.create({
 
   slider: { flex: 1, height: 44 },
   percent: { fontFamily: REGULAR, fontSize: 15, color: WHITE, width: 40, textAlign: 'right' },
-  swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  swatch: { width: 44, flexShrink: 1, height: 44, borderRadius: 22, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   swatchColor: { width: 32, height: 32, borderRadius: 16 },
+
+  rainbow: { flexDirection: 'row', overflow: 'hidden' },
+  eyedropper: { width: 24, height: 24 },
+  eyedropperOn: { backgroundColor: WHITE },
+  mixer: { flexDirection: 'row', gap: 12, paddingHorizontal: 20 },
+  mixerSide: { width: 44, alignItems: 'center', justifyContent: 'space-around' },
 
   dates: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
   date: { minHeight: 44, minWidth: 112, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent', borderRadius: 4 },

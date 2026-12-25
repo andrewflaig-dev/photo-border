@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Image, PixelRatio, StyleSheet, Text, View } from 'react-native';
 
+import { Eyedropper } from './Eyedropper';
 import type { Film } from './films';
 import { fitOnPaper, fitScale, type Paper, type Size } from './geometry';
 import { type LoadedPhoto, loadPhoto } from './loadPhoto';
@@ -62,27 +63,29 @@ type Props = {
   /** The space to fill. The print is as large as fits in it. */
   box: Size;
   label?: string;
+  /** Turns on the eyedropper, and gets each color it picks. */
+  onPick?: (color: string) => void;
 };
 
 /**
  * A print with its border. It is an ordinary picture made the same way as the saved file, and the
  * photo's place on the paper stays gray until the picture is there, so it can't end up blank.
  */
-export function Print({ preview: { photo, failed }, shape, paper, border, color, film, box, label }: Props) {
+export function Print({ preview: { photo, failed }, shape, paper, border, color, film, box, label, onPick }: Props) {
   const scale = fitScale(paper, box);
-  const [shown, setShown] = useState<{ photo: LoadedPhoto; uri: string; paper: Paper; border: number; scale: number } | null>(null);
+  const [shown, setShown] = useState<{ photo: LoadedPhoto; uri: string; paper: Paper; border: number; color: string; scale: number } | null>(null);
   const [broken, setBroken] = useState(false);
 
   useEffect(() => {
     if (!photo) return;
     // Waits a moment, so the button that was tapped responds before the drawing starts. A new border
-    // already shows (see below), so it waits until the slider has paused.
-    const onlyBorder = shown?.photo === photo && shown.paper === paper && shown.scale === scale && shown.border !== border;
+    // or color already shows (see below), so it waits until the finger has paused.
+    const onlyBorder = shown?.photo === photo && shown.paper === paper && shown.scale === scale && (shown.border !== border || shown.color !== color);
     const timer = setTimeout(() => {
       try {
         // Two pixels per point looks sharp and draws about twice as fast as three.
         const uri = makePreview(photo, paper, border, color, film, scale, Math.min(PixelRatio.get(), 2));
-        setShown({ photo, uri, paper, border, scale });
+        setShown({ photo, uri, paper, border, color, scale });
         setBroken(false);
       } catch (error) {
         console.warn('Could not draw the preview', error);
@@ -124,6 +127,11 @@ export function Print({ preview: { photo, failed }, shape, paper, border, color,
               }}
             />
           )}
+        </View>
+      )}
+      {onPick && photo && place && !unavailable && (
+        <View style={{ position: 'absolute', left: place.x * at.scale, top: place.y * at.scale, width: place.width * at.scale, height: place.height * at.scale }}>
+          <Eyedropper photo={photo} film={film} size={{ width: place.width * at.scale, height: place.height * at.scale }} onPick={onPick} />
         </View>
       )}
       {unavailable && label && <Text style={styles.failed}>This photo can’t be opened</Text>}

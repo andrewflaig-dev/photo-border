@@ -1,6 +1,6 @@
 # Photo Border
 
-Pick photos, choose a shape (1:1, 4:5, 2:3, 9:16, 3:2 or 16:9), a white, cream or black border and a filter, and save copies that are all the same shape and size. Changes apply to every photo, unless you turn on "Edit only this photo" for one. Copies keep the original's date, or count as taken today if you prefer. You can share a photo before or after saving it. Hold the preview to see the photo without its filter. The short side is always 2160 pixels. Originals are never changed.
+Pick photos, choose a shape (1:1, 4:5, 2:3, 9:16, 3:2 or 16:9), a filter and a border in any color, mixed with sliders or picked from the photo with the eyedropper, and save copies that are all the same shape and size. Changes apply to every photo, unless you turn on "Edit only this photo" for one. Copies keep the original's date, or count as taken today if you prefer. You can share a photo before or after saving it. Hold the preview to see the photo without its filter. The short side is always 2160 pixels. Originals are never changed.
 
 ## Run it
 
@@ -23,6 +23,8 @@ Then scan the QR code with your phone (Expo Go app). Sign in to the same Expo ac
 - `src/png.ts`: tells whether a photo has more than standard colors
 - `src/remember.ts`: small notes kept between visits, such as the last settings
 - `src/savePhoto.ts`: saves to the photo library and opens the share menu
+- `src/color.ts`: color math for the custom border color
+- `src/Mixer.tsx` and `src/Eyedropper.tsx`: mixing that color and picking it from the photo
 - `src/settings.ts`: the border colors and width limits, and reading saved settings
 - `src/takenDate.ts`: writes the original's date into the copy
 - `src/whenOnScreen.ts`: pauses saving on iPhones while the app is in the background
