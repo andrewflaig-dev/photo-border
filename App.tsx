@@ -4,7 +4,7 @@ import { useFonts } from 'expo-font';
 import * as ImagePicker from 'expo-image-picker';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { type ReactNode, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
@@ -12,6 +12,9 @@ import { type Film, FILMS } from './src/films';
 import { makeSquare } from './src/makeSquare';
 import { Print, usePreview } from './src/Print';
 import { canSavePhotos, savePhoto } from './src/savePhoto';
+import { Stage } from './src/Stage';
+import { BOLD, REGULAR, SAGE, SPRUCE, WHITE } from './src/theme';
+import { Welcome } from './src/Welcome';
 
 // Keep the launch screen up until the fonts are ready, so nothing flashes or jumps.
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -145,108 +148,90 @@ function PhotoBorder() {
     </View>
   );
 
-  if (!selected) {
-    return (
-      <SafeAreaView style={styles.screen}>
-        <Stage>
-          {(size) => (
-            <Image
-              source={require('./assets/farm.jpg')}
-              style={{ width: size, height: size }}
-              accessibilityLabel="Two silos and red barns at the end of a grass track, printed with a white border"
-            />
-          )}
-        </Stage>
-        <View style={styles.welcome}>
-          <Text style={styles.credit}>Photo: Don O’Brien, CC BY 2.0, edited</Text>
-          <Text style={styles.title} accessibilityRole="header">
-            Photo Border
-          </Text>
-          <Text style={styles.intro}>Put a white border on your photos and save them all as the same size square.</Text>
-        </View>
-        {footer}
-      </SafeAreaView>
-    );
-  }
-
   return (
-      <SafeAreaView style={styles.screen}>
-        <View style={styles.bar}>
-          <Text style={styles.count}>
-            {selectedIndex + 1} of {photos.length}
-          </Text>
-          <View style={styles.barActions}>
-            <TextButton label="Remove" onPress={removeSelected} disabled={busy} />
-            <TextButton label="Add photos" onPress={choosePhotos} disabled={busy} />
-          </View>
-        </View>
+    <SafeAreaView style={styles.screen}>
+      <View style={styles.main}>
+        <Welcome active={!selected} />
+        {selected && (
+          <View style={styles.editor}>
+            <View style={styles.bar}>
+              <Text style={styles.count}>
+                {selectedIndex + 1} of {photos.length}
+              </Text>
+              <View style={styles.barActions}>
+                <TextButton label="Remove" onPress={removeSelected} disabled={busy} />
+                <TextButton label="Add photos" onPress={choosePhotos} disabled={busy} />
+              </View>
+            </View>
 
-        <Stage>
-          {(size) => (
-            <Print preview={preview} shape={selected} border={border} film={film} size={size} label={`Photo ${selectedIndex + 1}, ${film?.name ?? 'original colors'}`} />
-          )}
-        </Stage>
+            <Stage>
+              {(size) => (
+                <Print preview={preview} shape={selected} border={border} film={film} size={size} label={`Photo ${selectedIndex + 1}, ${film?.name ?? 'original colors'}`} />
+              )}
+            </Stage>
 
-        {photos.length > 1 && (
-          <FlatList
-            horizontal
-            data={photos}
-            keyExtractor={(photo) => photo.id}
-            showsHorizontalScrollIndicator={false}
-            style={styles.strip}
-            contentContainerStyle={styles.stripContent}
-            renderItem={({ item, index }) => (
-              <Pressable
-                onPress={() => setSelectedId(item.id)}
-                accessibilityRole="button"
-                accessibilityLabel={`Show photo ${index + 1}`}
-                accessibilityState={{ selected: item.id === selected.id }}
-                style={[styles.thumb, item.id === selected.id && styles.chosen]}>
-                <Image source={{ uri: item.uri }} style={styles.thumbPhoto} resizeMode="cover" />
-              </Pressable>
+            {photos.length > 1 && (
+              <FlatList
+                horizontal
+                data={photos}
+                keyExtractor={(photo) => photo.id}
+                showsHorizontalScrollIndicator={false}
+                style={styles.strip}
+                contentContainerStyle={styles.stripContent}
+                renderItem={({ item, index }) => (
+                  <Pressable
+                    onPress={() => setSelectedId(item.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Show photo ${index + 1}`}
+                    accessibilityState={{ selected: item.id === selected.id }}
+                    style={[styles.thumb, item.id === selected.id && styles.chosen]}>
+                    <Image source={{ uri: item.uri }} style={styles.thumbPhoto} resizeMode="cover" />
+                  </Pressable>
+                )}
+              />
             )}
-          />
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.films}>
+              {[null, ...FILMS].map((option) => {
+                const name = option?.name ?? 'Original';
+                return (
+                  <Pressable
+                    key={name}
+                    disabled={busy}
+                    onPress={() => setFilm(option)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${name} filter`}
+                    accessibilityState={{ selected: option === film }}
+                    style={styles.film}>
+                    <View style={[styles.filmPhoto, option === film && styles.chosen]}>
+                      <Print preview={preview} shape={selected} border={0.05} film={option} size={72} />
+                    </View>
+                    <Text style={[styles.optionText, option === film && styles.on]}>{name}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <View style={styles.borders}>
+              <Text style={styles.label}>Border</Text>
+              {BORDERS.map(({ label, value }) => (
+                <Pressable
+                  key={label}
+                  disabled={busy}
+                  onPress={() => setBorder(value)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${label} border`}
+                  accessibilityState={{ selected: border === value }}
+                  style={[styles.border, border === value && styles.borderOn]}>
+                  <Text style={[styles.optionText, border === value && styles.on]}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
         )}
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.films}>
-          {[null, ...FILMS].map((option) => {
-            const name = option?.name ?? 'Original';
-            return (
-              <Pressable
-                key={name}
-                disabled={busy}
-                onPress={() => setFilm(option)}
-                accessibilityRole="button"
-                accessibilityLabel={`${name} filter`}
-                accessibilityState={{ selected: option === film }}
-                style={styles.film}>
-                <View style={[styles.filmPhoto, option === film && styles.chosen]}>
-                  <Print preview={preview} shape={selected} border={0.05} film={option} size={72} />
-                </View>
-                <Text style={[styles.optionText, option === film && styles.on]}>{name}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        <View style={styles.borders}>
-          <Text style={styles.label}>Border</Text>
-          {BORDERS.map(({ label, value }) => (
-            <Pressable
-              key={label}
-              disabled={busy}
-              onPress={() => setBorder(value)}
-              accessibilityRole="button"
-              accessibilityLabel={`${label} border`}
-              accessibilityState={{ selected: border === value }}
-              style={[styles.border, border === value && styles.borderOn]}>
-              <Text style={[styles.optionText, border === value && styles.on]}>{label}</Text>
-            </Pressable>
-          ))}
-        </View>
-
-        {footer}
-      </SafeAreaView>
+      </View>
+      {footer}
+    </SafeAreaView>
   );
 }
 
@@ -268,18 +253,6 @@ function SavingBar({ done, total }: { done: number; total: number }) {
   );
 }
 
-/** Fills the free space and hands its child the largest square that fits. */
-function Stage({ children }: { children: (size: number) => ReactNode }) {
-  const [size, setSize] = useState(0);
-  return (
-    <View
-      style={styles.stage}
-      onLayout={({ nativeEvent: { layout } }) => setSize(Math.floor(Math.min(layout.width - 40, layout.height - 16, 640)))}>
-      {size > 0 && children(size)}
-    </View>
-  );
-}
-
 function TextButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled: boolean }) {
   return (
     <Pressable
@@ -292,31 +265,19 @@ function TextButton({ label, onPress, disabled }: { label: string; onPress: () =
   );
 }
 
-// Spruce green, so the white prints are the brightest thing on screen.
-const SPRUCE = '#2f3a33';
-const WHITE = '#f3f4ef';
-const SAGE = '#b4beb2';
-const REGULAR = 'LibreFranklin_500Medium';
-const BOLD = 'LibreFranklin_700Bold';
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: SPRUCE },
+  main: { flex: 1 },
+  editor: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: SPRUCE },
   dim: { opacity: 0.5 },
   on: { color: WHITE },
   chosen: { borderColor: WHITE },
-
-  welcome: { paddingHorizontal: 20, paddingBottom: 12 },
-  credit: { fontFamily: REGULAR, fontSize: 13, lineHeight: 18, color: SAGE },
-  title: { fontFamily: BOLD, fontSize: 32, lineHeight: 38, color: WHITE, marginTop: 28 },
-  intro: { fontFamily: REGULAR, fontSize: 17, lineHeight: 24, color: WHITE, marginTop: 8, maxWidth: 330 },
 
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, paddingHorizontal: 20 },
   barActions: { flexDirection: 'row', gap: 24 },
   count: { fontFamily: REGULAR, fontSize: 17, color: SAGE },
   textButton: { minHeight: 44, justifyContent: 'center' },
   textButtonText: { fontFamily: REGULAR, fontSize: 17, color: WHITE },
-
-  stage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
   strip: { flexGrow: 0 },
   stripContent: { gap: 4, paddingHorizontal: 20, paddingVertical: 8 },

@@ -6,6 +6,7 @@ import { drawPrint } from './drawPrint';
 import type { Film } from './films';
 import { fitInSquare, OUTPUT_SIZE } from './geometry';
 import { loadPhoto } from './loadPhoto';
+import { REGULAR, SPRUCE } from './theme';
 
 type Preview = { image: SkImage | null; failed: boolean };
 
@@ -106,5 +107,5 @@ export function Print({ preview: { image, failed }, shape, border, film, size, l
 const styles = StyleSheet.create({
   paper: { backgroundColor: 'white', justifyContent: 'center' },
   waiting: { position: 'absolute', backgroundColor: '#dfe2db' },
-  failed: { fontFamily: 'LibreFranklin_500Medium', fontSize: 17, color: '#2f3a33', textAlign: 'center' },
+  failed: { fontFamily: REGULAR, fontSize: 17, color: SPRUCE, textAlign: 'center' },
 });
