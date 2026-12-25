@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, FlatList, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, Image, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { FILMS } from './src/films';
@@ -15,7 +15,7 @@ import { makePrint } from './src/makePrint';
 import { Print, usePreview } from './src/Print';
 import { recall, remember } from './src/remember';
 import { canSavePhotos, clearOldCopies, deleteTemp, savePhoto, sharePhoto, writePhoto } from './src/savePhoto';
-import { COLORS, NARROWEST_BORDER, readSettings, saveSettings, WIDEST_BORDER } from './src/settings';
+import { COLORS, NARROWEST_BORDER, readSettings, saveSettings, type Settings, WIDEST_BORDER } from './src/settings';
 import { Stage } from './src/Stage';
 import { withTakenDate } from './src/takenDate';
 import { BOLD, REGULAR, SAGE, SPRUCE, WHITE } from './src/theme';
@@ -26,8 +26,17 @@ import { whenOnScreen } from './src/whenOnScreen';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 SplashScreen.setOptions({ duration: 250, fade: true });
 
-type Photo = { id: string; uri: string; width: number; height: number; taken: unknown };
+type Photo = {
+  id: string;
+  uri: string;
+  width: number;
+  height: number;
+  taken: unknown;
+  /** Set while this photo is edited on its own. The others share one look. */
+  own?: Settings;
+};
 
+const TRACK = '#4a574e';
 const THUMB = { width: 72, height: 72 };
 const SHAPE_ICON = { width: 28, height: 28 };
 const TABS = ['Filter', 'Shape', 'Border', 'Date'] as const;
@@ -55,7 +64,6 @@ function PhotoBorder() {
   const [saved, setSaved] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [settings, setSettings] = useState(() => readSettings(recall('settings')));
-  const { border, color, paper, film, keepDate } = settings;
   const [tab, setTab] = useState<(typeof TABS)[number]>('Filter');
   const [comparing, setComparing] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -65,6 +73,7 @@ function PhotoBorder() {
 
   const selectedIndex = Math.max(0, photos.findIndex((photo) => photo.id === selectedId));
   const selected = photos[selectedIndex];
+  const { border, color, paper, film, keepDate } = selected?.own ?? settings;
   const preview = usePreview(selected?.uri);
   const saving = progress !== null;
   const busy = opening || sharing || saving;
@@ -90,10 +99,18 @@ function PhotoBorder() {
     if (added.length) setSelectedId(added[0].id);
   }
 
-  const change = (changes: Partial<typeof settings>) => setSettings((current) => ({ ...current, ...changes }));
+  const setOwn = (own?: Settings) => setPhotos((current) => current.map((photo) => (photo.id === selected.id ? { ...photo, own } : photo)));
+
+  function change(changes: Partial<Settings>) {
+    if (selected.own) setOwn({ ...selected.own, ...changes });
+    else setSettings((current) => ({ ...current, ...changes }));
+  }
 
   // Without a date in the file, the photo library uses the current date and time.
-  const print = async (photo: Photo) => withTakenDate(await makePrint(photo.uri, paper, border, color, film), keepDate ? photo.taken : null);
+  async function print(photo: Photo) {
+    const { paper, border, color, film, keepDate } = photo.own ?? settings;
+    return withTakenDate(await makePrint(photo.uri, paper, border, color, film), keepDate ? photo.taken : null);
+  }
 
   async function share(getFile: () => string | Promise<string>) {
     setMessage('');
@@ -265,10 +282,11 @@ function PhotoBorder() {
                 <Pressable
                   onPress={() => setSelectedId(item.id)}
                   accessibilityRole="button"
-                  accessibilityLabel={`Show photo ${index + 1}`}
+                  accessibilityLabel={`Show photo ${index + 1}${item.own ? ', edited on its own' : ''}`}
                   accessibilityState={{ selected: item.id === selected.id }}
                   style={[styles.thumb, item.id === selected.id && styles.chosen]}>
                   <Image source={{ uri: item.uri }} style={styles.thumbPhoto} resizeMode="cover" />
+                  {item.own && <View style={styles.ownDot} />}
                 </Pressable>
               )}
               ListFooterComponent={
@@ -283,6 +301,21 @@ function PhotoBorder() {
                 </Pressable>
               }
             />
+
+            {(photos.length > 1 || selected.own) && (
+              <View style={styles.own}>
+                <Text style={[styles.optionText, selected.own && styles.on]}>Edit only this photo</Text>
+                <Switch
+                  value={!!selected.own}
+                  onValueChange={(on) => setOwn(on ? settings : undefined)}
+                  disabled={busy}
+                  accessibilityLabel="Edit only this photo"
+                  trackColor={{ false: TRACK, true: SAGE }}
+                  ios_backgroundColor={TRACK}
+                  thumbColor={WHITE}
+                />
+              </View>
+            )}
 
             <View style={styles.panel}>
               {/* Only hidden, so the filter pictures don't have to be drawn again each time. */}
@@ -466,6 +499,8 @@ const styles = StyleSheet.create({
   stripContent: { gap: 4, paddingHorizontal: 20, paddingVertical: 8 },
   thumb: { width: 48, height: 48, borderWidth: 2, borderColor: 'transparent' },
   thumbPhoto: { width: '100%', height: '100%' },
+  ownDot: { position: 'absolute', right: 4, bottom: 4, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: SPRUCE, backgroundColor: WHITE },
+  own: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 },
   add: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   addLine: { position: 'absolute', width: 20, height: 2, backgroundColor: WHITE },
   addUp: { transform: [{ rotate: '90deg' }] },
@@ -507,7 +542,7 @@ const styles = StyleSheet.create({
   footer: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, gap: 12 },
   message: { fontFamily: REGULAR, fontSize: 16, lineHeight: 22, color: WHITE },
   saving: { minHeight: 52, justifyContent: 'center', gap: 10 },
-  track: { height: 4, backgroundColor: '#4a574e' },
+  track: { height: 4, backgroundColor: TRACK },
   fill: { height: 4, backgroundColor: WHITE },
   button: { minHeight: 52, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', borderRadius: 4, backgroundColor: WHITE },
   buttonPressed: { backgroundColor: SAGE },
