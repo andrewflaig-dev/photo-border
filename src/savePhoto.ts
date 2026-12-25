@@ -19,6 +19,16 @@ export async function savePhoto(bytes: Uint8Array, name: string): Promise<void> 
   }
 }
 
+/** The first part of a file, enough for a picture's header. */
+export function readStart(uri: string): Uint8Array {
+  const handle = new File(uri).open();
+  try {
+    return handle.readBytesSync(64 * 1024);
+  } finally {
+    handle.close();
+  }
+}
+
 /** Never throws, so a leftover file can't make a saved photo count as failed. */
 export function deleteTemp(uri: string): void {
   try {

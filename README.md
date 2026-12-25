@@ -19,6 +19,7 @@ Then scan the QR code with your phone (Expo Go app). Sign in to the same Expo ac
 - `src/drawPrint.ts`: draws the border and film color, for both the preview and the saved file
 - `src/makePrint.ts`: makes the full-size file and the on-screen preview
 - `src/examples.ts`: the start screen photos and their credits; the pictures are in `assets/examples`
+- `src/png.ts`: tells whether a photo has more than standard colors
 - `src/savePhoto.ts`: saves to the photo library
 - `src/whenOnScreen.ts`: pauses saving on iPhones while the app is in the background
 

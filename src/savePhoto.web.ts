@@ -13,3 +13,8 @@ export async function savePhoto(bytes: Uint8Array, name: string): Promise<void> 
 }
 
 export function deleteTemp(_uri: string): void {}
+
+/** Browsers can only draw standard colors here, so there is no color profile to look for. */
+export function readStart(_uri: string): Uint8Array {
+  return new Uint8Array();
+}
