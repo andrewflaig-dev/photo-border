@@ -41,27 +41,36 @@ export function drawPrint(canvas: SkCanvas, photo: SkImage, paper: Paper, border
   const area = Skia.XYWHRect(x, y, width, height);
   canvas.clipRect(area, ClipOp.Intersect, true);
 
+  // Thumbnails shrink the photo so much that it has to happen in steps, or fine detail turns into speckles.
+  const thumbnail = scale <= 0.05;
   const paint = Skia.Paint();
-  if (!film) {
+  if (!film && !thumbnail) {
     canvas.drawImageRectCubic(photo, Skia.XYWHRect(0, 0, photo.width(), photo.height()), area, 1 / 3, 1 / 3, paint);
     canvas.restore();
     return;
   }
 
-  if (!FILM_SHADER) throw new Error('The film shader did not compile');
   const place = Skia.Matrix();
   place.translate(x, y);
   place.scale(width / photo.width(), height / photo.height());
   const pixels =
     scale === 1
       ? photo.makeShaderCubic(TileMode.Clamp, TileMode.Clamp, 1 / 3, 1 / 3, place)
-      : photo.makeShaderOptions(TileMode.Clamp, TileMode.Clamp, FilterMode.Linear, MipmapMode.None, place);
+      : photo.makeShaderOptions(TileMode.Clamp, TileMode.Clamp, FilterMode.Linear, thumbnail ? MipmapMode.Linear : MipmapMode.None, place);
+  if (!film) {
+    paint.setShader(pixels);
+    canvas.drawRect(area, paint);
+    canvas.restore();
+    return;
+  }
+
+  if (!FILM_SHADER) throw new Error('The film shader did not compile');
   const settings = [...film.dyes.flat(), ...film.gamma, ...film.black, ...film.white, film.contrast];
   paint.setShader(FILM_SHADER.makeShaderWithChildren(settings, [pixels]));
   canvas.drawRect(area, paint);
 
   // At thumbnail size, grain turns into speckles.
-  if (scale > 0.05) {
+  if (!thumbnail) {
     const grain = Skia.Paint();
     grain.setShader(Skia.Shader.MakeFractalNoise(0.6, 0.6, 3, 7, 0, 0));
     // Shrinking a print averages its grain away, so previews need less to match the saved file.

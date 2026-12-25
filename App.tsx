@@ -5,18 +5,19 @@ import { useFonts } from 'expo-font';
 import * as ImagePicker from 'expo-image-picker';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, FlatList, Image, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { type Film, FILMS } from './src/films';
 import { fitScale, PAPERS, SQUARE } from './src/geometry';
 import { makePrint } from './src/makePrint';
 import { Print, usePreview } from './src/Print';
-import { canSavePhotos, savePhoto } from './src/savePhoto';
+import { canSavePhotos, clearPickedPhotos, deleteTemp, savePhoto } from './src/savePhoto';
 import { Stage } from './src/Stage';
 import { BOLD, REGULAR, SAGE, SPRUCE, WHITE } from './src/theme';
 import { Welcome } from './src/Welcome';
+import { whenOnScreen } from './src/whenOnScreen';
 
 // Keep the launch screen up until the fonts are ready, so nothing flashes or jumps.
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -64,6 +65,7 @@ function PhotoBorder() {
   const [opening, setOpening] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [message, setMessage] = useState('');
+  const controls = useRef<ScrollViewInstance>(null);
 
   const selectedIndex = Math.max(0, photos.findIndex((photo) => photo.id === selectedId));
   const selected = photos[selectedIndex];
@@ -71,15 +73,35 @@ function PhotoBorder() {
   const saving = progress !== null;
   const busy = opening || saving;
 
+  // Android may close the app while the picker is open. The chosen photos are then waiting here, and
+  // are only copied when asked for, so clearing old copies first is safe.
+  useEffect(() => {
+    clearPickedPhotos();
+    ImagePicker.getPendingResultAsync()
+      .then((result) => {
+        if (result && 'assets' in result && result.assets) addPhotos(result.assets);
+      })
+      .catch((error) => console.warn('Could not recover the chosen photos', error));
+  }, []);
+
+  function addPhotos(assets: ImagePicker.ImagePickerAsset[]) {
+    const batch = Date.now();
+    const added = assets.map((asset, i) => ({ id: `${batch}-${i}`, uri: asset.uri, width: asset.width, height: asset.height }));
+    setPhotos((current) => [...current, ...added]);
+    if (added.length) setSelectedId(added[0].id);
+  }
+
   function openCustom() {
     setCustom(custom ?? preset);
     setCustomOn(true);
   }
 
   function removeSelected() {
+    setMessage('');
     const next = photos[selectedIndex + 1] ?? photos[selectedIndex - 1];
     setPhotos(photos.filter((photo) => photo.id !== selected.id));
     setSelectedId(next?.id ?? '');
+    deleteTemp(selected.uri);
   }
 
   async function choosePhotos() {
@@ -94,11 +116,7 @@ function PhotoBorder() {
         selectionLimit: 0,
         quality: 1,
       });
-      if (result.canceled) return;
-      const batch = Date.now();
-      const added = result.assets.map((asset, i) => ({ id: `${batch}-${i}`, uri: asset.uri, width: asset.width, height: asset.height }));
-      setPhotos((current) => [...current, ...added]);
-      setSelectedId(added[0]?.id ?? selectedId);
+      if (!result.canceled) addPhotos(result.assets);
     } catch {
       setMessage("Couldn't open your photos. Please try again.");
     } finally {
@@ -117,6 +135,8 @@ function PhotoBorder() {
       }
       // One at a time, so a big selection doesn't run the phone out of memory.
       for (const [i, photo] of photos.entries()) {
+        // iPhones don't let apps draw with the graphics chip in the background, for example with the screen locked.
+        if (Platform.OS === 'ios') await whenOnScreen(AppState);
         try {
           const bytes = await makePrint(photo.uri, paper, border, film);
           await savePhoto(bytes, `photo-border-${photo.id}.jpg`);
@@ -128,6 +148,8 @@ function PhotoBorder() {
       }
       const saved = photos.length - failed.length;
       setPhotos(failed);
+      // The picker made its own copies. They stay until the end, since the strip shows them while saving.
+      photos.filter((photo) => !failed.includes(photo)).forEach((photo) => deleteTemp(photo.uri));
       setMessage(
         failed.length
           ? `Saved ${plural(saved)}. ${plural(failed.length)} didn’t save and can be retried.`
@@ -180,7 +202,7 @@ function PhotoBorder() {
               </View>
             </View>
 
-            <Stage>
+            <Stage minHeight={200}>
               {(box) => (
                 <Print
                   preview={preview}
@@ -194,106 +216,113 @@ function PhotoBorder() {
               )}
             </Stage>
 
-            {photos.length > 1 && (
-              <FlatList
-                horizontal
-                data={photos}
-                keyExtractor={(photo) => photo.id}
-                showsHorizontalScrollIndicator={false}
-                style={styles.strip}
-                contentContainerStyle={styles.stripContent}
-                renderItem={({ item, index }) => (
-                  <Pressable
-                    onPress={() => setSelectedId(item.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Show photo ${index + 1}`}
-                    accessibilityState={{ selected: item.id === selected.id }}
-                    style={[styles.thumb, item.id === selected.id && styles.chosen]}>
-                    <Image source={{ uri: item.uri }} style={styles.thumbPhoto} resizeMode="cover" />
-                  </Pressable>
-                )}
-              />
-            )}
-
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.films}>
-              {[null, ...FILMS].map((option) => {
-                const name = option?.name ?? 'Original';
-                return (
-                  <Pressable
-                    key={name}
-                    disabled={busy}
-                    onPress={() => setFilm(option)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${name} filter`}
-                    accessibilityState={{ selected: option === film }}
-                    style={styles.film}>
-                    <View style={[styles.filmPhoto, option === film && styles.chosen]}>
-                      <Print preview={preview} shape={selected} paper={SQUARE} border={0.05} film={option} box={THUMB} />
-                    </View>
-                    <Text style={[styles.optionText, option === film && styles.on]}>{name}</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-
-            <View style={styles.borders}>
-              <Text style={styles.label}>Shape</Text>
-              {PAPERS.map((option) => {
-                const scale = fitScale(option, SHAPE_ICON);
-                const on = option === paper;
-                return (
-                  <Pressable
-                    key={option.ratio}
-                    disabled={busy}
-                    onPress={() => setPaper(option)}
-                    accessibilityRole="button"
-                    accessibilityLabel={option.name}
-                    accessibilityState={{ selected: on }}
-                    style={[styles.shape, on && styles.borderOn]}>
-                    <View style={styles.shapeIcon}>
-                      <View style={[styles.outline, { width: option.width * scale, height: option.height * scale }, on && styles.chosen]} />
-                    </View>
-                    <Text style={[styles.optionText, on && styles.on]}>{option.ratio}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <View style={styles.borders}>
-              <Text style={styles.label}>Border</Text>
-              {BORDERS.map(({ label, value }) => (
-                <BorderButton
-                  key={label}
-                  label={label}
-                  on={!customOn && preset === value}
-                  disabled={busy}
-                  onPress={() => {
-                    setPreset(value);
-                    setCustomOn(false);
-                  }}
+            {/* Scrolls on small phones, where not everything fits. The slider opens at the end, so it moves into view. */}
+            <ScrollView
+              ref={controls}
+              style={styles.controls}
+              alwaysBounceVertical={false}
+              onContentSizeChange={() => customOn && controls.current?.scrollToEnd()}>
+              {photos.length > 1 && (
+                <FlatList
+                  horizontal
+                  data={photos}
+                  keyExtractor={(photo) => photo.id}
+                  showsHorizontalScrollIndicator={false}
+                  style={styles.strip}
+                  contentContainerStyle={styles.stripContent}
+                  renderItem={({ item, index }) => (
+                    <Pressable
+                      onPress={() => setSelectedId(item.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Show photo ${index + 1}`}
+                      accessibilityState={{ selected: item.id === selected.id }}
+                      style={[styles.thumb, item.id === selected.id && styles.chosen]}>
+                      <Image source={{ uri: item.uri }} style={styles.thumbPhoto} resizeMode="cover" />
+                    </Pressable>
+                  )}
                 />
-              ))}
-              <BorderButton label="Custom" on={customOn} disabled={busy} onPress={openCustom} />
-            </View>
-            {customOn && (
-              <View style={styles.custom}>
-                <Slider
-                  style={styles.slider}
-                  value={border}
-                  minimumValue={0.01}
-                  maximumValue={WIDEST_BORDER}
-                  step={0.01}
-                  onValueChange={(value) => setCustom(Math.round(value * 100) / 100)}
-                  disabled={busy}
-                  tapToSeek
-                  minimumTrackTintColor={WHITE}
-                  maximumTrackTintColor={SAGE}
-                  thumbTintColor={WHITE}
-                  accessibilityLabel="Border width"
-                />
-                <Text style={styles.percent}>{Math.round(border * 100)}%</Text>
+              )}
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.films}>
+                {[null, ...FILMS].map((option) => {
+                  const name = option?.name ?? 'Original';
+                  return (
+                    <Pressable
+                      key={name}
+                      disabled={busy}
+                      onPress={() => setFilm(option)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${name} filter`}
+                      accessibilityState={{ selected: option === film }}
+                      style={styles.film}>
+                      <View style={[styles.filmPhoto, option === film && styles.chosen]}>
+                        <Print preview={preview} shape={selected} paper={SQUARE} border={0.05} film={option} box={THUMB} />
+                      </View>
+                      <Text style={[styles.optionText, option === film && styles.on]}>{name}</Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              <View style={styles.borders}>
+                <Text style={styles.label}>Shape</Text>
+                {PAPERS.map((option) => {
+                  const scale = fitScale(option, SHAPE_ICON);
+                  const on = option === paper;
+                  return (
+                    <Pressable
+                      key={option.ratio}
+                      disabled={busy}
+                      onPress={() => setPaper(option)}
+                      accessibilityRole="button"
+                      accessibilityLabel={option.name}
+                      accessibilityState={{ selected: on }}
+                      style={[styles.shape, on && styles.borderOn]}>
+                      <View style={styles.shapeIcon}>
+                        <View style={[styles.outline, { width: option.width * scale, height: option.height * scale }, on && styles.chosen]} />
+                      </View>
+                      <Text style={[styles.optionText, on && styles.on]}>{option.ratio}</Text>
+                    </Pressable>
+                  );
+                })}
               </View>
-            )}
+
+              <View style={styles.borders}>
+                <Text style={styles.label}>Border</Text>
+                {BORDERS.map(({ label, value }) => (
+                  <BorderButton
+                    key={label}
+                    label={label}
+                    on={!customOn && preset === value}
+                    disabled={busy}
+                    onPress={() => {
+                      setPreset(value);
+                      setCustomOn(false);
+                    }}
+                  />
+                ))}
+                <BorderButton label="Custom" on={customOn} disabled={busy} onPress={openCustom} />
+              </View>
+              {customOn && (
+                <View style={styles.custom}>
+                  <Slider
+                    style={styles.slider}
+                    value={border}
+                    minimumValue={0.01}
+                    maximumValue={WIDEST_BORDER}
+                    step={0.01}
+                    onValueChange={(value) => setCustom(Math.round(value * 100) / 100)}
+                    disabled={busy}
+                    tapToSeek
+                    minimumTrackTintColor={WHITE}
+                    maximumTrackTintColor={SAGE}
+                    thumbTintColor={WHITE}
+                    accessibilityLabel="Border width"
+                  />
+                  <Text style={styles.percent}>{Math.round(border * 100)}%</Text>
+                </View>
+              )}
+            </ScrollView>
           </View>
         )}
       </View>
@@ -360,6 +389,7 @@ const styles = StyleSheet.create({
   textButton: { minHeight: 44, justifyContent: 'center' },
   textButtonText: { fontFamily: REGULAR, fontSize: 17, color: WHITE },
 
+  controls: { flexGrow: 0 },
   strip: { flexGrow: 0 },
   stripContent: { gap: 4, paddingHorizontal: 20, paddingVertical: 8 },
   thumb: { width: 48, height: 48, borderWidth: 2, borderColor: 'transparent' },

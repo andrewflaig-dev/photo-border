@@ -1,45 +1,44 @@
-import type { SkImage } from '@shopify/react-native-skia';
 import { useEffect, useState } from 'react';
 import { Image, PixelRatio, StyleSheet, Text, View } from 'react-native';
 
 import type { Film } from './films';
 import { fitOnPaper, fitScale, type Paper, type Size } from './geometry';
-import { loadPhoto } from './loadPhoto';
+import { type LoadedPhoto, loadPhoto } from './loadPhoto';
 import { makePreview } from './makePrint';
 import { REGULAR, SPRUCE } from './theme';
 
-type Preview = { image: SkImage | null; failed: boolean };
+type Preview = { photo: LoadedPhoto | null; failed: boolean };
 
 // The last few previews are kept, so going back to a photo is instant.
 const KEEP = 8;
-const recent = new Map<string, SkImage>();
+const recent = new Map<string, LoadedPhoto>();
 
-function remember(uri: string, image: SkImage) {
+function remember(uri: string, photo: LoadedPhoto) {
   recent.delete(uri);
-  recent.set(uri, image);
+  recent.set(uri, photo);
   if (recent.size > KEEP) recent.delete(recent.keys().next().value!);
 }
 
 /** Loads a screen-sized copy of a photo for previews. */
 export function usePreview(uri: string | undefined): Preview {
-  const [loaded, setLoaded] = useState<{ uri: string; image: SkImage | null } | null>(null);
+  const [loaded, setLoaded] = useState<{ uri: string; photo: LoadedPhoto | null } | null>(null);
   useEffect(() => {
     if (!uri) return;
     const known = recent.get(uri);
     if (known) {
       remember(uri, known);
-      setLoaded({ uri, image: known });
+      setLoaded({ uri, photo: known });
       return;
     }
     let active = true;
     loadPhoto(uri, 1080)
-      .then((image) => {
-        remember(uri, image);
-        if (active) setLoaded({ uri, image });
+      .then((photo) => {
+        remember(uri, photo);
+        if (active) setLoaded({ uri, photo });
       })
       .catch((error) => {
         console.warn('Preview failed', error);
-        if (active) setLoaded({ uri, image: null });
+        if (active) setLoaded({ uri, photo: null });
       });
     return () => {
       active = false;
@@ -47,8 +46,8 @@ export function usePreview(uri: string | undefined): Preview {
   }, [uri]);
 
   const current = loaded && loaded.uri === uri ? loaded : null;
-  const image = current?.image ?? (uri && recent.get(uri)) ?? null;
-  return { image: image || null, failed: !!current && !image };
+  const photo = current?.photo ?? (uri && recent.get(uri)) ?? null;
+  return { photo: photo || null, failed: !!current && !photo };
 }
 
 type Props = {
@@ -67,21 +66,21 @@ type Props = {
  * A white-bordered print. It is an ordinary picture made the same way as the saved file, and the
  * photo's place on the paper stays gray until the picture is there, so it can't end up blank.
  */
-export function Print({ preview: { image, failed }, shape, paper, border, film, box, label }: Props) {
+export function Print({ preview: { photo, failed }, shape, paper, border, film, box, label }: Props) {
   const scale = fitScale(paper, box);
-  const [shown, setShown] = useState<{ image: SkImage; uri: string; paper: Paper; border: number; scale: number } | null>(null);
+  const [shown, setShown] = useState<{ photo: LoadedPhoto; uri: string; paper: Paper; border: number; scale: number } | null>(null);
   const [broken, setBroken] = useState(false);
 
   useEffect(() => {
-    if (!image) return;
+    if (!photo) return;
     // Waits a moment, so the button that was tapped responds before the drawing starts. A new border
     // already shows (see below), so it waits until the slider has paused.
-    const onlyBorder = shown?.image === image && shown.paper === paper && shown.scale === scale && shown.border !== border;
+    const onlyBorder = shown?.photo === photo && shown.paper === paper && shown.scale === scale && shown.border !== border;
     const timer = setTimeout(() => {
       try {
         // Two pixels per point looks sharp and draws about twice as fast as three.
-        const uri = makePreview(image, paper, border, film, scale, Math.min(PixelRatio.get(), 2));
-        setShown({ image, uri, paper, border, scale });
+        const uri = makePreview(photo, paper, border, film, scale, Math.min(PixelRatio.get(), 2));
+        setShown({ photo, uri, paper, border, scale });
         setBroken(false);
       } catch (error) {
         console.warn('Could not draw the preview', error);
@@ -89,17 +88,17 @@ export function Print({ preview: { image, failed }, shape, paper, border, film, 
       }
     }, onlyBorder ? 120 : 0);
     return () => clearTimeout(timer);
-  }, [image, paper, border, film, scale]);
+  }, [photo, paper, border, film, scale]);
 
   // Until the new picture is ready, the last one of the same photo stays up on its own paper, with
   // the photo part resized to fit the new border.
-  const current = shown && shown.image === image ? shown : null;
+  const current = shown && shown.photo === photo ? shown : null;
   const at = current ?? { paper, scale };
   const width = Math.round(at.paper.width * at.scale);
   const height = Math.round(at.paper.height * at.scale);
-  const photo = image ? { width: image.width(), height: image.height() } : shape;
-  const place = photo.width > 0 && photo.height > 0 ? fitOnPaper(photo, at.paper, border) : null;
-  const drawn = current && fitOnPaper(photo, current.paper, current.border);
+  const size = photo ? { width: photo.image.width(), height: photo.image.height() } : shape;
+  const place = size.width > 0 && size.height > 0 ? fitOnPaper(size, at.paper, border) : null;
+  const drawn = current && fitOnPaper(size, current.paper, current.border);
   const resize = place && drawn ? place.width / drawn.width : 1;
   const unavailable = failed || (broken && !current);
   return (
