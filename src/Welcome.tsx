@@ -1,18 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { Animated, type ImageSourcePropType, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { EXAMPLES } from './examples';
 import { shuffledOrder } from './order';
 import { recall, remember } from './remember';
+import { rotate, START } from './rotation';
 import { Stage } from './Stage';
 import { BOLD, REGULAR, SAGE, WHITE } from './theme';
 
 const SHOW_FOR = 6000;
 const FADE = 700;
+const TRY_ANOTHER_AFTER = 2000;
 const PRIVACY = 'https://github.com/andrewflaig-dev/photo-border/blob/main/PRIVACY.md';
 
+type ExampleProps = { image: ImageSourcePropType; size: number; leaving: boolean; onLoad: () => void; onError: () => void };
+
 /** One example print. When it is `leaving` it fades out, which uncovers the next one below it. */
-function Example({ image, size, leaving }: { image: ImageSourcePropType; size: number; leaving: boolean }) {
+function Example({ image, size, leaving, onLoad, onError }: ExampleProps) {
   const opacity = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     if (!leaving) return;
@@ -20,7 +24,7 @@ function Example({ image, size, leaving }: { image: ImageSourcePropType; size: n
     fade.start();
     return () => fade.stop();
   }, [leaving, opacity]);
-  return <Animated.Image source={image} fadeDuration={0} style={[styles.photo, { width: size, height: size, opacity }]} />;
+  return <Animated.Image source={image} onLoad={onLoad} onError={onError} fadeDuration={0} style={[styles.photo, { width: size, height: size, opacity }]} />;
 }
 
 /**
@@ -28,36 +32,41 @@ function Example({ image, size, leaving }: { image: ImageSourcePropType; size: n
  * It stays loaded behind the editor, and `active` is false while it is covered. Coming back to it
  * moves on to the next example.
  *
- * The prints are stacked with the next one, already loaded, under the current one. Only a print that
- * is on its way out ever fades, so the current photo can't get stuck invisible.
+ * The prints are stacked with the next one under the current one. The next one only gets its turn once
+ * it has loaded, and only a print on its way out ever fades, so the current photo can't go blank.
  */
 export function Welcome({ active }: { active: boolean }) {
   const [order] = useState(() => {
     const last = recall('last-example');
     return shuffledOrder(EXAMPLES.length, EXAMPLES.findIndex(({ title }) => title === last));
   });
-  const [step, setStep] = useState(0);
-  const [settled, setSettled] = useState(0);
-  const at = (step: number) => EXAMPLES[order[step % order.length]];
+  const [{ current, next, leaving }, dispatch] = useReducer(rotate, START);
+  const at = (n: number) => EXAMPLES[order[n % order.length]];
 
   useEffect(() => remember('last-example', EXAMPLES[order[0]].title), [order]);
 
   useEffect(() => {
     if (!active) return;
-    const timer = setInterval(() => setStep((n) => n + 1), SHOW_FOR);
-    return () => {
-      clearInterval(timer);
-      setStep((n) => n + 1);
-    };
+    const timer = setInterval(() => dispatch({ type: 'turn' }), SHOW_FOR);
+    return () => clearInterval(timer);
+  }, [active, current]);
+
+  // Moves on while the editor covers this, so there is another photo when it closes.
+  useEffect(() => {
+    if (!active) dispatch({ type: 'turn' });
   }, [active]);
 
-  // Once the fade is over, the old print is taken away.
+  // A little after the fade is over, the old print is taken away.
   useEffect(() => {
-    const timer = setTimeout(() => setSettled(step), FADE);
+    if (leaving === null) return;
+    const timer = setTimeout(() => dispatch({ type: 'faded' }), FADE + 300);
     return () => clearTimeout(timer);
-  }, [step]);
+  }, [leaving]);
 
-  const example = at(step);
+  // Waits before trying another, or it would race through every photo while the connection is gone.
+  const failed = (photo: number) => setTimeout(() => dispatch({ type: 'failed', photo }), TRY_ANOTHER_AFTER);
+
+  const example = at(current);
   return (
     <View style={styles.screen} accessibilityElementsHidden={!active} importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
       <Stage>
@@ -69,8 +78,15 @@ export function Welcome({ active }: { active: boolean }) {
               accessibilityRole="image"
               accessibilityLabel={`${example.description}, printed with a white border`}
               style={[styles.paper, { width: size, height: size }]}>
-              {[step + 1, step, ...(settled < step ? [step - 1] : [])].map((n) => (
-                <Example key={n} image={at(n).image} size={size} leaving={n < step} />
+              {[next, current, ...(leaving === null ? [] : [leaving])].map((n) => (
+                <Example
+                  key={n}
+                  image={at(n).image}
+                  size={size}
+                  leaving={n === leaving}
+                  onLoad={() => dispatch({ type: 'loaded', photo: n })}
+                  onError={() => failed(n)}
+                />
               ))}
             </View>
           );
@@ -95,7 +111,8 @@ export function Welcome({ active }: { active: boolean }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  paper: { backgroundColor: 'white' },
+  // Gray, not white, so a photo that is still loading doesn't look like a blank print.
+  paper: { backgroundColor: '#dfe2db' },
   photo: { position: 'absolute' },
   words: { paddingHorizontal: 20, paddingBottom: 0 },
   credit: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
