@@ -58,4 +58,4 @@ Start screen photos, all [CC BY 2.0](https://creativecommons.org/licenses/by/2.0
 - [Fall in West Virginia](https://www.flickr.com/photos/mtnorton/10888748243) by Mike Norton
 - [Stream in the Smoky Mountains](https://www.flickr.com/photos/plh9026/17321258030) by Phil Horton
 
-The filters imitate the look of film stocks. This project is not connected with or endorsed by Kodak or Fujifilm.
+The filters are inspired by the look of classic photo films.

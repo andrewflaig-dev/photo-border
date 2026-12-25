@@ -29,11 +29,11 @@ export function dyes(saturation: number, leaks: [RGB, RGB, RGB]): [RGB, RGB, RGB
 
 const monochrome = (mix: RGB): [RGB, RGB, RGB] => [mix, mix, mix];
 
-// Matched by eye to published descriptions of each film, not measured from scans.
+// Inspired by classic photo films and tuned by eye. Keep film brand names out of here, they are trademarks.
 export const FILMS: Film[] = [
   {
     // Warm and golden, fine grain.
-    name: 'Gold 200',
+    name: 'Honey',
     dyes: dyes(1.05, [[0, 0.1, -0.1], [0.03, 0, -0.03], [0, 0.04, -0.04]]),
     gamma: [0.88, 0.97, 1.14],
     contrast: 0.2,
@@ -42,8 +42,8 @@ export const FILMS: Film[] = [
     grain: 0.45,
   },
   {
-    // Punchier and more neutral than Gold, with stronger blues and greens.
-    name: 'UltraMax 400',
+    // Punchier and more neutral than Honey, with stronger blues and greens.
+    name: 'Blue Ridge',
     dyes: dyes(1.24, [[0, 0.05, -0.05], [0, 0, 0], [0, -0.04, 0.04]]),
     gamma: [0.94, 0.97, 1.01],
     contrast: 0.38,
@@ -53,7 +53,7 @@ export const FILMS: Film[] = [
   },
   {
     // Soft contrast and pastel color.
-    name: 'Portra 400',
+    name: 'Morning Mist',
     dyes: dyes(0.82, [[0, 0.06, -0.06], [0.03, 0, -0.03], [0, 0.04, -0.04]]),
     gamma: [0.82, 0.86, 0.92],
     contrast: 0.05,
@@ -63,7 +63,7 @@ export const FILMS: Film[] = [
   },
   {
     // The most saturated and the finest grain, strong in the reds.
-    name: 'Ektar 100',
+    name: 'Red Maple',
     dyes: dyes(1.4, [[0.06, -0.03, -0.03], [0, 0, 0], [0, 0, 0]]),
     gamma: [0.95, 1, 1],
     contrast: 0.4,
@@ -73,7 +73,7 @@ export const FILMS: Film[] = [
   },
   {
     // Slide film: punchy contrast, deep shadows, darker reds and blues that lean cyan.
-    name: 'Kodachrome 64',
+    name: 'Hollow',
     dyes: dyes(1.02, [[0, 0.02, -0.02], [-0.06, 0, 0.06], [-0.04, 0.04, 0]]),
     gamma: [1.02, 1.08, 1.12],
     contrast: 0.6,
@@ -83,7 +83,7 @@ export const FILMS: Film[] = [
   },
   {
     // Cooler, with green in the shadows.
-    name: 'Superia 400',
+    name: 'Fern',
     dyes: dyes(1.08, [[0, -0.05, 0.05], [0, 0.05, -0.05], [0, 0.05, -0.05]]),
     gamma: [1.08, 0.94, 0.96],
     contrast: 0.28,
@@ -93,7 +93,7 @@ export const FILMS: Film[] = [
   },
   {
     // Black and white, gritty.
-    name: 'Tri-X 400',
+    name: 'Coal',
     dyes: monochrome([0.32, 0.55, 0.13]),
     gamma: [1, 1, 1],
     contrast: 0.5,
