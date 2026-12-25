@@ -12,6 +12,7 @@ Then scan the QR code with your phone (Expo Go app). Sign in to the same Expo ac
 ## Where things are
 
 - `App.tsx`: the screen, border choices and colors
+- `src/FilmStrip.tsx`: the film strip and red pencil circle
 - `src/geometry.ts`: output size and border math
 - `src/makeSquare.ts`: draws the photo on the white square
 - `src/savePhoto.ts`: saves to the photo library
