@@ -1,4 +1,4 @@
-# Square Photos
+# Photo Border
 
 Pick photos, add a white border that makes each one square, and save copies that are all 2160 × 2160 pixels. Originals are never changed.
 

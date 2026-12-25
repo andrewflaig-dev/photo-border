@@ -1,10 +1,11 @@
-import { NationalPark_500Medium } from '@expo-google-fonts/national-park/500Medium';
-import { NationalPark_700Bold } from '@expo-google-fonts/national-park/700Bold';
+import { LibreFranklin_500Medium } from '@expo-google-fonts/libre-franklin/500Medium';
+import { LibreFranklin_700Bold } from '@expo-google-fonts/libre-franklin/700Bold';
 import { useFonts } from 'expo-font';
 import * as ImagePicker from 'expo-image-picker';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { type ReactNode, useState } from 'react';
-import { FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, useEffect, useState } from 'react';
+import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { type Film, FILMS } from './src/films';
@@ -12,7 +13,11 @@ import { makeSquare } from './src/makeSquare';
 import { Print, usePreview } from './src/Print';
 import { canSavePhotos, savePhoto } from './src/savePhoto';
 
-type Photo = { id: string; uri: string };
+// Keep the launch screen up until the fonts are ready, so nothing flashes or jumps.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ duration: 250, fade: true });
+
+type Photo = { id: string; uri: string; width: number; height: number };
 
 const BORDERS = [
   { label: 'Thin', value: 0.03 },
@@ -23,27 +28,34 @@ const BORDERS = [
 const plural = (n: number) => `${n} ${n === 1 ? 'photo' : 'photos'}`;
 
 export default function App() {
-  const [ready, fontError] = useFonts({ NationalPark_500Medium, NationalPark_700Bold });
-  if (!ready && !fontError) return null;
+  const [ready, fontError] = useFonts({ LibreFranklin_500Medium, LibreFranklin_700Bold });
+  const open = ready || !!fontError;
+  useEffect(() => {
+    if (open) SplashScreen.hide();
+  }, [open]);
+  if (!open) return null;
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      <SquarePhotos />
+      <PhotoBorder />
     </SafeAreaProvider>
   );
 }
 
-function SquarePhotos() {
+function PhotoBorder() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [border, setBorder] = useState(BORDERS[0].value);
   const [film, setFilm] = useState<Film | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [message, setMessage] = useState('');
 
   const selectedIndex = Math.max(0, photos.findIndex((photo) => photo.id === selectedId));
   const selected = photos[selectedIndex];
   const preview = usePreview(selected?.uri);
+  const saving = progress !== null;
+  const busy = opening || saving;
 
   function removeSelected() {
     const next = photos[selectedIndex + 1] ?? photos[selectedIndex - 1];
@@ -53,6 +65,8 @@ function SquarePhotos() {
 
   async function choosePhotos() {
     setMessage('');
+    // The picker covers this until it closes. Photos stored in iCloud can then take a while to arrive.
+    setOpening(true);
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
@@ -63,16 +77,18 @@ function SquarePhotos() {
       });
       if (result.canceled) return;
       const batch = Date.now();
-      const added = result.assets.map((asset, i) => ({ id: `${batch}-${i}`, uri: asset.uri }));
+      const added = result.assets.map((asset, i) => ({ id: `${batch}-${i}`, uri: asset.uri, width: asset.width, height: asset.height }));
       setPhotos((current) => [...current, ...added]);
       setSelectedId(added[0]?.id ?? selectedId);
     } catch {
       setMessage("Couldn't open your photos. Please try again.");
+    } finally {
+      setOpening(false);
     }
   }
 
   async function saveAll() {
-    setSaving(true);
+    setProgress({ done: 0, total: photos.length });
     setMessage('');
     const failed: Photo[] = [];
     try {
@@ -82,7 +98,6 @@ function SquarePhotos() {
       }
       // One at a time, so a big selection doesn't run the phone out of memory.
       for (const [i, photo] of photos.entries()) {
-        setMessage(`Saving ${i + 1} of ${photos.length}…`);
         try {
           const bytes = await makeSquare(photo.uri, border, film);
           await savePhoto(bytes, `square-${photo.id}.jpg`);
@@ -90,6 +105,7 @@ function SquarePhotos() {
           console.warn('Photo failed', error);
           failed.push(photo);
         }
+        setProgress({ done: i + 1, total: photos.length });
       }
       const saved = photos.length - failed.length;
       setPhotos(failed);
@@ -102,7 +118,7 @@ function SquarePhotos() {
       console.warn('Saving failed', error);
       setMessage("Couldn't save. Please try again.");
     } finally {
-      setSaving(false);
+      setProgress(null);
     }
   }
 
@@ -113,13 +129,19 @@ function SquarePhotos() {
           {message}
         </Text>
       )}
-      <Pressable
-        onPress={selected ? saveAll : choosePhotos}
-        disabled={saving}
-        accessibilityRole="button"
-        style={({ pressed }) => [styles.button, (pressed || saving) && styles.buttonPressed]}>
-        <Text style={styles.buttonText}>{saving ? 'Saving…' : selected ? `Save ${plural(photos.length)}` : 'Choose photos'}</Text>
-      </Pressable>
+      {progress ? (
+        <SavingBar {...progress} />
+      ) : (
+        <Pressable
+          onPress={selected ? saveAll : choosePhotos}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityState={{ busy: opening }}
+          style={({ pressed }) => [styles.button, (pressed || busy) && styles.buttonPressed]}>
+          {opening && <ActivityIndicator color={SPRUCE} />}
+          <Text style={styles.buttonText}>{opening ? 'Opening photos' : selected ? `Save ${plural(photos.length)}` : 'Choose photos'}</Text>
+        </Pressable>
+      )}
     </View>
   );
 
@@ -138,7 +160,7 @@ function SquarePhotos() {
         <View style={styles.welcome}>
           <Text style={styles.credit}>Photo: Don O’Brien, CC BY 2.0, edited</Text>
           <Text style={styles.title} accessibilityRole="header">
-            Square Photos
+            Photo Border
           </Text>
           <Text style={styles.intro}>Put a white border on your photos and save them all as the same size square.</Text>
         </View>
@@ -154,14 +176,14 @@ function SquarePhotos() {
             {selectedIndex + 1} of {photos.length}
           </Text>
           <View style={styles.barActions}>
-            <TextButton label="Remove" onPress={removeSelected} disabled={saving} />
-            <TextButton label="Add photos" onPress={choosePhotos} disabled={saving} />
+            <TextButton label="Remove" onPress={removeSelected} disabled={busy} />
+            <TextButton label="Add photos" onPress={choosePhotos} disabled={busy} />
           </View>
         </View>
 
         <Stage>
           {(size) => (
-            <Print photo={preview} border={border} film={film} size={size} label={`Photo ${selectedIndex + 1}, ${film?.name ?? 'original colors'}`} />
+            <Print preview={preview} shape={selected} border={border} film={film} size={size} label={`Photo ${selectedIndex + 1}, ${film?.name ?? 'original colors'}`} />
           )}
         </Stage>
 
@@ -192,14 +214,14 @@ function SquarePhotos() {
             return (
               <Pressable
                 key={name}
-                disabled={saving}
+                disabled={busy}
                 onPress={() => setFilm(option)}
                 accessibilityRole="button"
                 accessibilityLabel={`${name} filter`}
                 accessibilityState={{ selected: option === film }}
                 style={styles.film}>
                 <View style={[styles.filmPhoto, option === film && styles.chosen]}>
-                  <Print photo={preview} border={0.05} film={option} size={72} />
+                  <Print preview={preview} shape={selected} border={0.05} film={option} size={72} />
                 </View>
                 <Text style={[styles.optionText, option === film && styles.on]}>{name}</Text>
               </Pressable>
@@ -212,7 +234,7 @@ function SquarePhotos() {
           {BORDERS.map(({ label, value }) => (
             <Pressable
               key={label}
-              disabled={saving}
+              disabled={busy}
               onPress={() => setBorder(value)}
               accessibilityRole="button"
               accessibilityLabel={`${label} border`}
@@ -225,6 +247,24 @@ function SquarePhotos() {
 
         {footer}
       </SafeAreaView>
+  );
+}
+
+function SavingBar({ done, total }: { done: number; total: number }) {
+  return (
+    <View
+      style={styles.saving}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel="Saving photos"
+      accessibilityValue={{ min: 0, max: total, now: done }}>
+      <Text style={styles.message}>
+        Saving {Math.min(done + 1, total)} of {total}
+      </Text>
+      <View style={styles.track}>
+        <View style={[styles.fill, { width: `${(done / total) * 100}%` }]} />
+      </View>
+    </View>
   );
 }
 
@@ -256,8 +296,8 @@ function TextButton({ label, onPress, disabled }: { label: string; onPress: () =
 const SPRUCE = '#2f3a33';
 const WHITE = '#f3f4ef';
 const SAGE = '#b4beb2';
-const REGULAR = 'NationalPark_500Medium';
-const BOLD = 'NationalPark_700Bold';
+const REGULAR = 'LibreFranklin_500Medium';
+const BOLD = 'LibreFranklin_700Bold';
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: SPRUCE },
@@ -295,7 +335,10 @@ const styles = StyleSheet.create({
 
   footer: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, gap: 12 },
   message: { fontFamily: REGULAR, fontSize: 16, lineHeight: 22, color: WHITE },
-  button: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 4, backgroundColor: WHITE },
+  saving: { minHeight: 52, justifyContent: 'center', gap: 10 },
+  track: { height: 4, backgroundColor: '#4a574e' },
+  fill: { height: 4, backgroundColor: WHITE },
+  button: { minHeight: 52, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', borderRadius: 4, backgroundColor: WHITE },
   buttonPressed: { backgroundColor: SAGE },
   buttonText: { fontFamily: BOLD, fontSize: 18, color: SPRUCE },
 });
