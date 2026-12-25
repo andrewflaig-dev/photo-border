@@ -74,7 +74,9 @@ export function Print({ preview: { image, failed }, shape, paper, border, film, 
 
   useEffect(() => {
     if (!image) return;
-    // Waits a moment, so the button that was tapped responds before the drawing starts.
+    // Waits a moment, so the button that was tapped responds before the drawing starts. A new border
+    // already shows (see below), so it waits until the slider has paused.
+    const onlyBorder = shown?.image === image && shown.paper === paper && shown.scale === scale && shown.border !== border;
     const timer = setTimeout(() => {
       try {
         // Two pixels per point looks sharp and draws about twice as fast as three.
@@ -85,35 +87,51 @@ export function Print({ preview: { image, failed }, shape, paper, border, film, 
         console.warn('Could not draw the preview', error);
         setBroken(true);
       }
-    }, 0);
+    }, onlyBorder ? 120 : 0);
     return () => clearTimeout(timer);
   }, [image, paper, border, film, scale]);
 
-  // Until the new picture is ready, the last one of the same photo stays up at its own size.
+  // Until the new picture is ready, the last one of the same photo stays up on its own paper, with
+  // the photo part resized to fit the new border.
   const current = shown && shown.image === image ? shown : null;
-  const at = current ?? { paper, border, scale };
+  const at = current ?? { paper, scale };
   const width = Math.round(at.paper.width * at.scale);
   const height = Math.round(at.paper.height * at.scale);
-  const place = shape.width > 0 && shape.height > 0 ? fitOnPaper(shape, at.paper, at.border) : null;
+  const photo = image ? { width: image.width(), height: image.height() } : shape;
+  const place = photo.width > 0 && photo.height > 0 ? fitOnPaper(photo, at.paper, border) : null;
+  const drawn = current && fitOnPaper(photo, current.paper, current.border);
+  const resize = place && drawn ? place.width / drawn.width : 1;
   const unavailable = failed || (broken && !current);
   return (
     <View accessible={!!label} accessibilityRole="image" accessibilityLabel={label} style={[styles.paper, { width, height }]}>
       {place && !unavailable && (
         <View
           style={[
-            styles.waiting,
+            styles.photo,
             { left: place.x * at.scale, top: place.y * at.scale, width: place.width * at.scale, height: place.height * at.scale },
-          ]}
-        />
+          ]}>
+          {current && drawn && (
+            <Image
+              source={{ uri: current.uri }}
+              fadeDuration={0}
+              style={{
+                position: 'absolute',
+                left: -drawn.x * at.scale * resize,
+                top: -drawn.y * at.scale * resize,
+                width: width * resize,
+                height: height * resize,
+              }}
+            />
+          )}
+        </View>
       )}
       {unavailable && label && <Text style={styles.failed}>This photo can’t be opened</Text>}
-      {current && <Image source={{ uri: current.uri }} style={{ width, height }} fadeDuration={0} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   paper: { backgroundColor: 'white', justifyContent: 'center' },
-  waiting: { position: 'absolute', backgroundColor: '#dfe2db' },
+  photo: { position: 'absolute', overflow: 'hidden', backgroundColor: '#dfe2db' },
   failed: { fontFamily: REGULAR, fontSize: 17, color: SPRUCE, textAlign: 'center' },
 });

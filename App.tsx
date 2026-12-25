@@ -1,5 +1,6 @@
 import { LibreFranklin_500Medium } from '@expo-google-fonts/libre-franklin/500Medium';
 import { LibreFranklin_700Bold } from '@expo-google-fonts/libre-franklin/700Bold';
+import Slider from '@react-native-community/slider';
 import { useFonts } from 'expo-font';
 import * as ImagePicker from 'expo-image-picker';
 import * as SplashScreen from 'expo-splash-screen';
@@ -28,6 +29,7 @@ const BORDERS = [
   { label: 'Medium', value: 0.07 },
   { label: 'Thick', value: 0.12 },
 ];
+const WIDEST_BORDER = 0.3;
 
 const THUMB = { width: 72, height: 72 };
 const SHAPE_ICON = { width: 20, height: 20 };
@@ -52,7 +54,11 @@ export default function App() {
 function PhotoBorder() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [selectedId, setSelectedId] = useState('');
-  const [border, setBorder] = useState(BORDERS[0].value);
+  const [preset, setPreset] = useState(BORDERS[0].value);
+  // The slider keeps its place when you switch to Thin, Medium or Thick and back.
+  const [custom, setCustom] = useState<number | null>(null);
+  const [customOn, setCustomOn] = useState(false);
+  const border = customOn && custom !== null ? custom : preset;
   const [paper, setPaper] = useState(SQUARE);
   const [film, setFilm] = useState<Film | null>(null);
   const [opening, setOpening] = useState(false);
@@ -64,6 +70,11 @@ function PhotoBorder() {
   const preview = usePreview(selected?.uri);
   const saving = progress !== null;
   const busy = opening || saving;
+
+  function openCustom() {
+    setCustom(custom ?? preset);
+    setCustomOn(true);
+  }
 
   function removeSelected() {
     const next = photos[selectedIndex + 1] ?? photos[selectedIndex - 1];
@@ -251,23 +262,57 @@ function PhotoBorder() {
             <View style={styles.borders}>
               <Text style={styles.label}>Border</Text>
               {BORDERS.map(({ label, value }) => (
-                <Pressable
+                <BorderButton
                   key={label}
+                  label={label}
+                  on={!customOn && preset === value}
                   disabled={busy}
-                  onPress={() => setBorder(value)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${label} border`}
-                  accessibilityState={{ selected: border === value }}
-                  style={[styles.border, border === value && styles.borderOn]}>
-                  <Text style={[styles.optionText, border === value && styles.on]}>{label}</Text>
-                </Pressable>
+                  onPress={() => {
+                    setPreset(value);
+                    setCustomOn(false);
+                  }}
+                />
               ))}
+              <BorderButton label="Custom" on={customOn} disabled={busy} onPress={openCustom} />
             </View>
+            {customOn && (
+              <View style={styles.custom}>
+                <Slider
+                  style={styles.slider}
+                  value={border}
+                  minimumValue={0.01}
+                  maximumValue={WIDEST_BORDER}
+                  step={0.01}
+                  onValueChange={(value) => setCustom(Math.round(value * 100) / 100)}
+                  disabled={busy}
+                  tapToSeek
+                  minimumTrackTintColor={WHITE}
+                  maximumTrackTintColor={SAGE}
+                  thumbTintColor={WHITE}
+                  accessibilityLabel="Border width"
+                />
+                <Text style={styles.percent}>{Math.round(border * 100)}%</Text>
+              </View>
+            )}
           </View>
         )}
       </View>
       {footer}
     </SafeAreaView>
+  );
+}
+
+function BorderButton({ label, on, disabled, onPress }: { label: string; on: boolean; disabled: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label} border`}
+      accessibilityState={{ selected: on }}
+      style={[styles.border, on && styles.borderOn]}>
+      <Text style={[styles.optionText, on && styles.on]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -327,8 +372,11 @@ const styles = StyleSheet.create({
 
   borders: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 8 },
   label: { fontFamily: REGULAR, fontSize: 15, color: SAGE, marginRight: 'auto' },
-  border: { minHeight: 44, minWidth: 76, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderColor: 'transparent' },
-  shape: { minHeight: 52, width: 46, alignItems: 'center', justifyContent: 'center', gap: 2, borderBottomWidth: 2, borderColor: 'transparent' },
+  border: { minHeight: 44, width: 72, flexShrink: 1, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderColor: 'transparent' },
+  custom: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20 },
+  slider: { flex: 1, height: 44 },
+  percent: { fontFamily: REGULAR, fontSize: 15, color: WHITE, width: 40, textAlign: 'right' },
+  shape: { minHeight: 52, width: 46, flexShrink: 1, alignItems: 'center', justifyContent: 'center', gap: 2, borderBottomWidth: 2, borderColor: 'transparent' },
   shapeIcon: { height: 20, justifyContent: 'center' },
   outline: { borderWidth: 1.5, borderColor: SAGE },
   borderOn: { borderColor: WHITE },
