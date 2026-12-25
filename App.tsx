@@ -4,18 +4,13 @@ import { useFonts } from 'expo-font';
 import * as ImagePicker from 'expo-image-picker';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import { type Film, FILMS } from './src/films';
-import { fitScale, PAPERS, SQUARE } from './src/geometry';
-import { makePrint } from './src/makePrint';
-import { Print, usePreview } from './src/Print';
-import { canSavePhotos, savePhoto } from './src/savePhoto';
-import { Stage } from './src/Stage';
-import { BOLD, REGULAR, SAGE, SPRUCE, WHITE } from './src/theme';
-import { Welcome } from './src/Welcome';
+import { EDGE_PRINT, FilmStrip, Frame, MONO, WALL } from './src/FilmStrip';
+import { makeSquare } from './src/makeSquare';
+import { canSavePhotos, deleteTemp, savePhoto } from './src/savePhoto';
 
 // Keep the launch screen up until the fonts are ready, so nothing flashes or jumps.
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -106,6 +101,7 @@ function PhotoBorder() {
       }
       // One at a time, so a big selection doesn't run the phone out of memory.
       for (const [i, photo] of photos.entries()) {
+        setMessage(`Developing ${i + 1} of ${photos.length}…`);
         try {
           const bytes = await makePrint(photo.uri, paper, border, film);
           await savePhoto(bytes, `photo-border-${photo.id}.jpg`);
@@ -153,21 +149,11 @@ function PhotoBorder() {
     </View>
   );
 
-  return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.main}>
-        <Welcome active={!selected} />
-        {selected && (
-          <View style={styles.editor}>
-            <View style={styles.bar}>
-              <Text style={styles.count}>
-                {selectedIndex + 1} of {photos.length}
-              </Text>
-              <View style={styles.barActions}>
-                <TextButton label="Remove" onPress={removeSelected} disabled={busy} />
-                <TextButton label="Add photos" onPress={choosePhotos} disabled={busy} />
-              </View>
-            </View>
+      {selected ? (
+        <>
+          <Stage>
+            {(size) => <Print key={selected.id} uri={selected.uri} border={border} size={size} label={`Photo ${selectedIndex + 1} with its border`} />}
+          </Stage>
 
             <Stage>
               {(box) => (
@@ -183,70 +169,47 @@ function PhotoBorder() {
               )}
             </Stage>
 
-            {photos.length > 1 && (
-              <FlatList
-                horizontal
-                data={photos}
-                keyExtractor={(photo) => photo.id}
-                showsHorizontalScrollIndicator={false}
-                style={styles.strip}
-                contentContainerStyle={styles.stripContent}
-                renderItem={({ item, index }) => (
-                  <Pressable
-                    onPress={() => setSelectedId(item.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Show photo ${index + 1}`}
-                    accessibilityState={{ selected: item.id === selected.id }}
-                    style={[styles.thumb, item.id === selected.id && styles.chosen]}>
-                    <Image source={{ uri: item.uri }} style={styles.thumbPhoto} resizeMode="cover" />
-                  </Pressable>
-                )}
-              />
-            )}
+          <FilmStrip photos={photos} selectedId={selected.id} onSelect={setSelectedId} />
 
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.films}>
-              {[null, ...FILMS].map((option) => {
-                const name = option?.name ?? 'Original';
-                return (
-                  <Pressable
-                    key={name}
-                    disabled={busy}
-                    onPress={() => setFilm(option)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${name} filter`}
-                    accessibilityState={{ selected: option === film }}
-                    style={styles.film}>
-                    <View style={[styles.filmPhoto, option === film && styles.chosen]}>
-                      <Print preview={preview} shape={selected} paper={SQUARE} border={0.05} film={option} box={THUMB} />
-                    </View>
-                    <Text style={[styles.optionText, option === film && styles.on]}>{name}</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-
-            <View style={styles.borders}>
-              <Text style={styles.label}>Shape</Text>
-              {PAPERS.map((option) => {
-                const scale = fitScale(option, SHAPE_ICON);
-                const on = option === paper;
-                return (
-                  <Pressable
-                    key={option.ratio}
-                    disabled={busy}
-                    onPress={() => setPaper(option)}
-                    accessibilityRole="button"
-                    accessibilityLabel={option.name}
-                    accessibilityState={{ selected: on }}
-                    style={[styles.shape, on && styles.borderOn]}>
-                    <View style={styles.shapeIcon}>
-                      <View style={[styles.outline, { width: option.width * scale, height: option.height * scale }, on && styles.chosen]} />
-                    </View>
-                    <Text style={[styles.optionText, on && styles.on]}>{option.ratio}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+          <View style={styles.borders}>
+            {BORDERS.map(({ label, value }) => (
+              <Pressable
+                key={label}
+                disabled={saving}
+                onPress={() => setBorder(value)}
+                accessibilityRole="button"
+                accessibilityLabel={`${label} border`}
+                accessibilityState={{ selected: border === value }}
+                style={[styles.border, border === value && styles.borderOn]}>
+                {/* A tiny print drawn with this border's real proportions. */}
+                <View style={[styles.swatch, { padding: 28 * value }]}>
+                  <View style={styles.swatchPhoto} />
+                </View>
+                <Text style={[styles.borderText, border === value && styles.borderTextOn]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      ) : (
+        <View style={styles.welcome}>
+          <View style={styles.samples} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Frame number={1}>
+              <Sample width={56} height={38} sky="#8fa9b5" ground="#4d6257" />
+            </Frame>
+            <Frame number={2} circled>
+              <Sample width={40} height={56} sky="#dba36c" ground="#7b4a3a" />
+            </Frame>
+            <Frame number={3}>
+              <Sample width={56} height={56} sky="#c9bfa8" ground="#77705f" />
+            </Frame>
+            {[4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
+              <Frame key={n} number={n} />
+            ))}
+          </View>
+          <Text style={styles.headline}>Any shape in, matching squares out</Text>
+          <Text style={styles.body}>Each photo gets a white border and saves at the same size. Nothing is cropped, and your originals stay as they are.</Text>
+        </View>
+      )}
 
             <View style={styles.borders}>
               <Text style={styles.label}>Border</Text>
@@ -274,16 +237,37 @@ function PhotoBorder() {
 function SavingBar({ done, total }: { done: number; total: number }) {
   return (
     <View
-      style={styles.saving}
-      accessible
-      accessibilityRole="progressbar"
-      accessibilityLabel="Saving photos"
-      accessibilityValue={{ min: 0, max: total, now: done }}>
-      <Text style={styles.message}>
-        Saving {Math.min(done + 1, total)} of {total}
-      </Text>
-      <View style={styles.track}>
-        <View style={[styles.fill, { width: `${(done / total) * 100}%` }]} />
+      style={styles.stage}
+      onLayout={({ nativeEvent: { layout } }) => setSize(Math.floor(Math.min(layout.width - 40, layout.height, 640)))}>
+      {size > 0 && children(size)}
+    </View>
+  );
+}
+
+/** Starts as blank paper, then the picture comes up like a print in a tray of developer. */
+function Print({ uri, border, size, label }: { uri: string; border: number; size: number; label: string }) {
+  const developed = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (active) Animated.timing(developed, { toValue: 1, duration: reduce ? 0 : 450, useNativeDriver: true }).start();
+    });
+    return () => {
+      active = false;
+    };
+  }, [developed]);
+  return (
+    <View style={[styles.print, { width: size, height: size, padding: size * border }]}>
+      <Animated.Image source={{ uri }} style={[styles.fill, { opacity: developed }]} resizeMode="contain" accessibilityLabel={label} />
+    </View>
+  );
+}
+
+function Sample({ width, height, sky, ground }: { width: number; height: number; sky: string; ground: string }) {
+  return (
+    <View style={styles.sample}>
+      <View style={{ width, height, backgroundColor: sky, justifyContent: 'flex-end' }}>
+        <View style={{ height: '38%', backgroundColor: ground }} />
       </View>
     </View>
   );
@@ -301,6 +285,11 @@ function TextButton({ label, onPress, disabled }: { label: string; onPress: () =
   );
 }
 
+const RAISED = '#403b38';
+const PAPER = '#f4eee2';
+const QUIET = '#bdb4a8';
+const BUTTON = '#c93f26'; // the pencil red, darkened so white text stays readable
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: SPRUCE },
   main: { flex: 1 },
@@ -309,36 +298,32 @@ const styles = StyleSheet.create({
   on: { color: WHITE },
   chosen: { borderColor: WHITE },
 
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, paddingHorizontal: 20 },
-  barActions: { flexDirection: 'row', gap: 24 },
-  count: { fontFamily: REGULAR, fontSize: 17, color: SAGE },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, paddingHorizontal: 20 },
+  name: { fontSize: 17, fontWeight: '600', color: PAPER },
   textButton: { minHeight: 44, justifyContent: 'center' },
-  textButtonText: { fontFamily: REGULAR, fontSize: 17, color: WHITE },
+  textButtonText: { fontSize: 16, color: PAPER },
 
-  strip: { flexGrow: 0 },
-  stripContent: { gap: 4, paddingHorizontal: 20, paddingVertical: 8 },
-  thumb: { width: 48, height: 48, borderWidth: 2, borderColor: 'transparent' },
-  thumbPhoto: { width: '100%', height: '100%' },
+  stage: { flex: 1, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  print: { backgroundColor: 'white' },
+  caption: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 },
+  count: { fontFamily: MONO, fontSize: 14, color: EDGE_PRINT },
 
-  films: { gap: 12, paddingHorizontal: 20, paddingTop: 8 },
-  film: { alignItems: 'center', gap: 4 },
-  filmPhoto: { padding: 2, borderWidth: 2, borderColor: 'transparent' },
-  optionText: { fontFamily: REGULAR, fontSize: 15, color: SAGE },
+  borders: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingTop: 20 },
+  border: { flex: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 10 },
+  borderOn: { backgroundColor: RAISED },
+  borderText: { fontSize: 15, color: QUIET },
+  borderTextOn: { color: PAPER },
+  swatch: { width: 28, height: 28, backgroundColor: 'white' },
+  swatchPhoto: { flex: 1, backgroundColor: '#7d8a8c' },
 
-  borders: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 8 },
-  label: { fontFamily: REGULAR, fontSize: 15, color: SAGE, marginRight: 'auto' },
-  border: { minHeight: 44, minWidth: 76, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderColor: 'transparent' },
-  shape: { minHeight: 52, width: 46, alignItems: 'center', justifyContent: 'center', gap: 2, borderBottomWidth: 2, borderColor: 'transparent' },
-  shapeIcon: { height: 20, justifyContent: 'center' },
-  outline: { borderWidth: 1.5, borderColor: SAGE },
-  borderOn: { borderColor: WHITE },
+  welcome: { flex: 1, justifyContent: 'center', paddingHorizontal: 20 },
+  samples: { flexDirection: 'row', marginHorizontal: -20, paddingLeft: 12, marginBottom: 32, overflow: 'hidden', backgroundColor: '#0f0d0c' },
+  sample: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  headline: { fontSize: 30, lineHeight: 36, fontWeight: '600', color: PAPER, marginBottom: 12, maxWidth: 340 },
+  body: { fontSize: 17, lineHeight: 25, color: QUIET, maxWidth: 420 },
 
-  footer: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, gap: 12 },
-  message: { fontFamily: REGULAR, fontSize: 16, lineHeight: 22, color: WHITE },
-  saving: { minHeight: 52, justifyContent: 'center', gap: 10 },
-  track: { height: 4, backgroundColor: '#4a574e' },
-  fill: { height: 4, backgroundColor: WHITE },
-  button: { minHeight: 52, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', borderRadius: 4, backgroundColor: WHITE },
-  buttonPressed: { backgroundColor: SAGE },
-  buttonText: { fontFamily: BOLD, fontSize: 18, color: SPRUCE },
+  footer: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16, gap: 12 },
+  message: { fontSize: 15, lineHeight: 21, color: PAPER },
+  primary: { minHeight: 52, justifyContent: 'center', alignItems: 'center', borderRadius: 10, backgroundColor: BUTTON },
+  primaryText: { fontSize: 17, fontWeight: '600', color: 'white' },
 });

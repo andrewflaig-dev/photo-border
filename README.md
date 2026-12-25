@@ -11,14 +11,10 @@ Then scan the QR code with your phone (Expo Go app). Sign in to the same Expo ac
 
 ## Where things are
 
-- `App.tsx`: the editor and saving
-- `src/Welcome.tsx`: the start screen
-- `src/theme.ts`: colors and fonts
-- `src/geometry.ts`: print shapes, sizes and border math
-- `src/films.ts`: the film filters, their names and settings
-- `src/drawPrint.ts`: draws the border and film color, for both the preview and the saved file
-- `src/makePrint.ts`: makes the full-size file and the on-screen preview
-- `src/examples.ts`: the start screen photos and their credits; the pictures are in `assets/examples`
+- `App.tsx`: the screen, border choices and colors
+- `src/FilmStrip.tsx`: the film strip and red pencil circle
+- `src/geometry.ts`: output size and border math
+- `src/makeSquare.ts`: draws the photo on the white square
 - `src/savePhoto.ts`: saves to the photo library
 
 Check changes with `npm run typecheck` and `npm test`.
