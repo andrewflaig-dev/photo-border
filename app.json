@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Square Photos",
-    "slug": "square-photos",
+    "name": "Photo Border",
+    "slug": "photo-border",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -11,9 +11,8 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#2f3a33",
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
@@ -34,17 +33,25 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Square Photos uses the photos you choose to make square copies with a white border.",
-          "cameraPermission": "Square Photos does not use your camera.",
-          "microphonePermission": "Square Photos does not use your microphone."
+          "photosPermission": "Photo Border uses the photos you choose to make copies with a white border.",
+          "cameraPermission": "Photo Border does not use your camera.",
+          "microphonePermission": "Photo Border does not use your microphone."
         }
       ],
       [
         "expo-media-library",
         {
-          "photosPermission": "Square Photos uses the photos you choose to make square copies with a white border.",
-          "savePhotosPermission": "Square Photos saves your new square photos to your library.",
+          "photosPermission": "Photo Border uses the photos you choose to make copies with a white border.",
+          "savePhotosPermission": "Photo Border saves your new photos to your library.",
           "granularPermissions": []
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#2f3a33",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 140
         }
       ]
     ]

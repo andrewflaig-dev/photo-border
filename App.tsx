@@ -1,4 +1,8 @@
+import { LibreFranklin_500Medium } from '@expo-google-fonts/libre-franklin/500Medium';
+import { LibreFranklin_700Bold } from '@expo-google-fonts/libre-franklin/700Bold';
+import { useFonts } from 'expo-font';
 import * as ImagePicker from 'expo-image-picker';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -8,7 +12,11 @@ import { EDGE_PRINT, FilmStrip, Frame, MONO, WALL } from './src/FilmStrip';
 import { makeSquare } from './src/makeSquare';
 import { canSavePhotos, deleteTemp, savePhoto } from './src/savePhoto';
 
-type Photo = { id: string; uri: string };
+// Keep the launch screen up until the fonts are ready, so nothing flashes or jumps.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ duration: 250, fade: true });
+
+type Photo = { id: string; uri: string; width: number; height: number };
 
 const BORDERS = [
   { label: 'Thin', value: 0.03 },
@@ -16,26 +24,41 @@ const BORDERS = [
   { label: 'Thick', value: 0.12 },
 ];
 
+const THUMB = { width: 72, height: 72 };
+const SHAPE_ICON = { width: 20, height: 20 };
+
 const plural = (n: number) => `${n} ${n === 1 ? 'photo' : 'photos'}`;
 
 export default function App() {
+  const [ready, fontError] = useFonts({ LibreFranklin_500Medium, LibreFranklin_700Bold });
+  const open = ready || !!fontError;
+  useEffect(() => {
+    if (open) SplashScreen.hide();
+  }, [open]);
+  if (!open) return null;
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      <SquarePhotos />
+      <PhotoBorder />
     </SafeAreaProvider>
   );
 }
 
-function SquarePhotos() {
+function PhotoBorder() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [border, setBorder] = useState(BORDERS[0].value);
-  const [saving, setSaving] = useState(false);
+  const [paper, setPaper] = useState(SQUARE);
+  const [film, setFilm] = useState<Film | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [message, setMessage] = useState('');
 
   const selectedIndex = Math.max(0, photos.findIndex((photo) => photo.id === selectedId));
   const selected = photos[selectedIndex];
+  const preview = usePreview(selected?.uri);
+  const saving = progress !== null;
+  const busy = opening || saving;
 
   function removeSelected() {
     const next = photos[selectedIndex + 1] ?? photos[selectedIndex - 1];
@@ -45,6 +68,8 @@ function SquarePhotos() {
 
   async function choosePhotos() {
     setMessage('');
+    // The picker covers this until it closes. Photos stored in iCloud can then take a while to arrive.
+    setOpening(true);
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
@@ -55,16 +80,18 @@ function SquarePhotos() {
       });
       if (result.canceled) return;
       const batch = Date.now();
-      const added = result.assets.map((asset, i) => ({ id: `${batch}-${i}`, uri: asset.uri }));
+      const added = result.assets.map((asset, i) => ({ id: `${batch}-${i}`, uri: asset.uri, width: asset.width, height: asset.height }));
       setPhotos((current) => [...current, ...added]);
       setSelectedId(added[0]?.id ?? selectedId);
     } catch {
       setMessage("Couldn't open your photos. Please try again.");
+    } finally {
+      setOpening(false);
     }
   }
 
   async function saveAll() {
-    setSaving(true);
+    setProgress({ done: 0, total: photos.length });
     setMessage('');
     const failed: Photo[] = [];
     try {
@@ -76,13 +103,13 @@ function SquarePhotos() {
       for (const [i, photo] of photos.entries()) {
         setMessage(`Developing ${i + 1} of ${photos.length}…`);
         try {
-          const { bytes, tempUri } = await makeSquare(photo.uri, border);
-          deleteTemp(tempUri);
-          await savePhoto(bytes, `square-${photo.id}.jpg`);
+          const bytes = await makePrint(photo.uri, paper, border, film);
+          await savePhoto(bytes, `photo-border-${photo.id}.jpg`);
         } catch (error) {
           console.warn('Photo failed', error);
           failed.push(photo);
         }
+        setProgress({ done: i + 1, total: photos.length });
       }
       const saved = photos.length - failed.length;
       setPhotos(failed);
@@ -95,18 +122,32 @@ function SquarePhotos() {
       console.warn('Saving failed', error);
       setMessage("Couldn't save. Please try again.");
     } finally {
-      setSaving(false);
+      setProgress(null);
     }
   }
 
-  return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.header}>
-        <Text style={styles.name} accessibilityRole="header">
-          Square Photos
+  const footer = (
+    <View style={styles.footer}>
+      {message !== '' && (
+        <Text style={styles.message} accessibilityLiveRegion="polite">
+          {message}
         </Text>
-        {selected && <TextButton label="Add photos" onPress={choosePhotos} disabled={saving} />}
-      </View>
+      )}
+      {progress ? (
+        <SavingBar {...progress} />
+      ) : (
+        <Pressable
+          onPress={selected ? saveAll : choosePhotos}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityState={{ busy: opening }}
+          style={({ pressed }) => [styles.button, (pressed || busy) && styles.buttonPressed]}>
+          {opening && <ActivityIndicator color={SPRUCE} />}
+          <Text style={styles.buttonText}>{opening ? 'Opening photos' : selected ? `Save ${plural(photos.length)}` : 'Choose photos'}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
 
       {selected ? (
         <>
@@ -114,12 +155,19 @@ function SquarePhotos() {
             {(size) => <Print key={selected.id} uri={selected.uri} border={border} size={size} label={`Photo ${selectedIndex + 1} with its border`} />}
           </Stage>
 
-          <View style={styles.caption}>
-            <Text style={styles.count}>
-              {selectedIndex + 1} of {photos.length}
-            </Text>
-            <TextButton label="Remove" onPress={removeSelected} disabled={saving} />
-          </View>
+            <Stage>
+              {(box) => (
+                <Print
+                  preview={preview}
+                  shape={selected}
+                  paper={paper}
+                  border={border}
+                  film={film}
+                  box={box}
+                  label={`Photo ${selectedIndex + 1}, ${paper.name}, ${film?.name ?? 'original colors'}`}
+                />
+              )}
+            </Stage>
 
           <FilmStrip photos={photos} selectedId={selected.id} onSelect={setSelectedId} />
 
@@ -163,27 +211,30 @@ function SquarePhotos() {
         </View>
       )}
 
-      <View style={styles.footer}>
-        {message !== '' && (
-          <Text style={styles.message} accessibilityLiveRegion="polite">
-            {message}
-          </Text>
+            <View style={styles.borders}>
+              <Text style={styles.label}>Border</Text>
+              {BORDERS.map(({ label, value }) => (
+                <Pressable
+                  key={label}
+                  disabled={busy}
+                  onPress={() => setBorder(value)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${label} border`}
+                  accessibilityState={{ selected: border === value }}
+                  style={[styles.border, border === value && styles.borderOn]}>
+                  <Text style={[styles.optionText, border === value && styles.on]}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
         )}
-        <Pressable
-          onPress={selected ? saveAll : choosePhotos}
-          disabled={saving}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.primary, (pressed || saving) && styles.dim]}>
-          <Text style={styles.primaryText}>{saving ? 'Saving…' : selected ? `Save ${plural(photos.length)}` : 'Choose photos'}</Text>
-        </Pressable>
       </View>
+      {footer}
     </SafeAreaView>
   );
 }
 
-/** Fills the free space and hands its child the largest square that fits. */
-function Stage({ children }: { children: (size: number) => ReactNode }) {
-  const [size, setSize] = useState(0);
+function SavingBar({ done, total }: { done: number; total: number }) {
   return (
     <View
       style={styles.stage}
@@ -240,9 +291,12 @@ const QUIET = '#bdb4a8';
 const BUTTON = '#c93f26'; // the pencil red, darkened so white text stays readable
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: WALL },
-  fill: { width: '100%', height: '100%' },
-  dim: { opacity: 0.6 },
+  screen: { flex: 1, backgroundColor: SPRUCE },
+  main: { flex: 1 },
+  editor: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: SPRUCE },
+  dim: { opacity: 0.5 },
+  on: { color: WHITE },
+  chosen: { borderColor: WHITE },
 
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, paddingHorizontal: 20 },
   name: { fontSize: 17, fontWeight: '600', color: PAPER },
