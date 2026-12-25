@@ -1,6 +1,6 @@
 # Photo Border
 
-Pick photos, choose a shape (1:1, 4:5, 2:3, 9:16, 3:2 or 16:9), a white, cream or black border and a filter, and save copies that are all the same shape and size. Copies keep the original's date, or count as taken today if you prefer. You can share a photo before or after saving it. Hold the preview to see the photo without its filter. The short side is always 2160 pixels. Originals are never changed.
+Pick photos, choose a shape (1:1, 4:5, 2:3, 9:16, 3:2 or 16:9), a white, cream or black border and a filter, and save copies that are all the same shape and size. Changes apply to every photo, unless you turn on "Edit only this photo" for one. Copies keep the original's date, or count as taken today if you prefer. You can share a photo before or after saving it. Hold the preview to see the photo without its filter. The short side is always 2160 pixels. Originals are never changed.
 
 ## Run it
 
