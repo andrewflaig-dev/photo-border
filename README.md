@@ -17,7 +17,7 @@ Then scan the QR code with your phone (Expo Go app). Sign in to the same Expo ac
 - `src/geometry.ts`: print shapes, sizes and border math
 - `src/films.ts`: the film filters, their names and settings
 - `src/drawPrint.ts`: draws the border and film color, for both the preview and the saved file
-- `src/makePrint.ts`: makes the full-size file
+- `src/makePrint.ts`: makes the full-size file and the on-screen preview
 - `src/examples.ts`: the start screen photos and their credits; the pictures are in `assets/examples`
 - `src/savePhoto.ts`: saves to the photo library
 

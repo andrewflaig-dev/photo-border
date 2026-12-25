@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, type ImageSourcePropType, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { EXAMPLES } from './examples';
 import { readLastExample, writeLastExample } from './lastExample';
@@ -10,62 +10,68 @@ import { BOLD, REGULAR, SAGE, WHITE } from './theme';
 const SHOW_FOR = 6000;
 const FADE = 700;
 
-/** Two layers take turns: one shows the current photo while the other loads the next, so only two are in memory. */
-type Show = { step: number; layers: [number, number] };
-
-const next = ({ step, layers }: Show): Show => ({ step: step + 1, layers: withLayer(layers, step + 1) });
-const preload = ({ step, layers }: Show): Show => ({ step, layers: withLayer(layers, step + 1) });
-const withLayer = (layers: Show['layers'], step: number): Show['layers'] => (step % 2 === 0 ? [step, layers[1]] : [layers[0], step]);
+/** One example print. When it is `leaving` it fades out, which uncovers the next one below it. */
+function Example({ image, size, leaving }: { image: ImageSourcePropType; size: number; leaving: boolean }) {
+  const opacity = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!leaving) return;
+    const fade = Animated.timing(opacity, { toValue: 0, duration: FADE, useNativeDriver: false });
+    fade.start();
+    return () => fade.stop();
+  }, [leaving, opacity]);
+  return <Animated.Image source={image} fadeDuration={0} style={[styles.photo, { width: size, height: size, opacity }]} />;
+}
 
 /**
  * The start screen, with example photos that take turns in a new random order each time the app opens.
  * It stays loaded behind the editor, and `active` is false while it is covered. Coming back to it
  * moves on to the next example.
+ *
+ * The prints are stacked with the next one, already loaded, under the current one. Only a print that
+ * is on its way out ever fades, so the current photo can't get stuck invisible.
  */
 export function Welcome({ active }: { active: boolean }) {
   const [order] = useState(() => {
     const last = readLastExample();
     return shuffledOrder(EXAMPLES.length, EXAMPLES.findIndex(({ title }) => title === last));
   });
-  const [show, setShow] = useState<Show>({ step: 0, layers: [0, 1] });
-  const opacities = useRef([new Animated.Value(1), new Animated.Value(0)]).current;
+  const [step, setStep] = useState(0);
+  const [settled, setSettled] = useState(0);
   const at = (step: number) => EXAMPLES[order[step % order.length]];
 
   useEffect(() => writeLastExample(EXAMPLES[order[0]].title), [order]);
 
   useEffect(() => {
     if (!active) return;
-    const timer = setInterval(() => setShow(next), SHOW_FOR);
+    const timer = setInterval(() => setStep((n) => n + 1), SHOW_FOR);
     return () => {
       clearInterval(timer);
-      setShow(next);
+      setStep((n) => n + 1);
     };
   }, [active]);
 
+  // Once the fade is over, the old print is taken away.
   useEffect(() => {
-    const fade = Animated.parallel(
-      opacities.map((opacity, i) => Animated.timing(opacity, { toValue: i === show.step % 2 ? 1 : 0, duration: FADE, useNativeDriver: true }))
-    );
-    fade.start(({ finished }) => finished && setShow(preload));
-    return () => fade.stop();
-  }, [show.step, opacities]);
+    const timer = setTimeout(() => setSettled(step), FADE);
+    return () => clearTimeout(timer);
+  }, [step]);
 
-  const example = at(show.step);
+  const example = at(step);
   return (
     <View style={styles.screen} accessibilityElementsHidden={!active} importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
       <Stage>
         {(box) => {
           const size = Math.min(box.width, box.height);
           return (
-          <View
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={`${example.description}, printed with a white border`}
-            style={[styles.paper, { width: size, height: size }]}>
-            {show.layers.map((step, i) => (
-              <Animated.Image key={i} source={at(step).image} style={[styles.photo, { width: size, height: size, opacity: opacities[i] }]} />
-            ))}
-          </View>
+            <View
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel={`${example.description}, printed with a white border`}
+              style={[styles.paper, { width: size, height: size }]}>
+              {[step + 1, step, ...(settled < step ? [step - 1] : [])].map((n) => (
+                <Example key={n} image={at(n).image} size={size} leaving={n < step} />
+              ))}
+            </View>
           );
         }}
       </Stage>
