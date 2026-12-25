@@ -9,7 +9,7 @@ Last updated: December 25, 2026
 - The app only sees the photos you choose. It can't look through the rest of your library.
 - Borders and filters are added on your phone.
 - Your original photos are never changed or deleted. The app saves new copies.
-- The copies keep the date the original was taken, so they sort next to it. They don't include the location or camera details that may be stored in your originals.
+- The copies keep the date the original was taken, unless you choose Today. They don't include the location or camera details that may be stored in your originals.
 - When you tap Share, your phone's share menu opens, and the photo goes only to the app you pick there.
 
 ## Permission to save
@@ -18,7 +18,7 @@ When you save, your phone may ask if Photo Border can add photos to your library
 
 ## What stays on your phone
 
-While you work, the app keeps temporary copies of the photos you chose in its own private storage. Copies you save or share also stay there until the next time you open the app. The app also remembers your last border, shape, color and filter, and which example photo it showed last. Deleting the app removes all of this.
+While you work, the app keeps temporary copies of the photos you chose in its own private storage. Copies you save or share also stay there until the next time you open the app. The app also remembers your last border, shape, color, filter and date choice, and which example photo it showed last. Deleting the app removes all of this.
 
 ## What we don't do
 

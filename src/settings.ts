@@ -23,6 +23,8 @@ export type Settings = {
   color: string;
   paper: Paper;
   film: Film | null;
+  /** Copies keep the date the photo was taken. Otherwise they count as new. */
+  keepDate: boolean;
 };
 
 export const saveSettings = ({ paper, film, ...rest }: Settings): string => JSON.stringify({ ...rest, paper: paper.ratio, film: film?.name });
@@ -41,5 +43,6 @@ export function readSettings(text: string): Settings {
     color: (COLORS.find(({ value }) => value === saved.color) ?? COLORS[0]).value,
     paper: PAPERS.find(({ ratio }) => ratio === saved.paper) ?? PAPERS[0],
     film: FILMS.find(({ name }) => name === saved.film) ?? null,
+    keepDate: saved.keepDate !== false,
   };
 }

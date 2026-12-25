@@ -54,7 +54,7 @@ function PhotoBorder() {
   const [saved, setSaved] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [settings, setSettings] = useState(() => readSettings(recall('settings')));
-  const { preset, custom, customOn, color, paper, film } = settings;
+  const { preset, custom, customOn, color, paper, film, keepDate } = settings;
   const border = customOn && custom !== null ? custom : preset;
   const [comparing, setComparing] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -92,7 +92,8 @@ function PhotoBorder() {
 
   const change = (changes: Partial<typeof settings>) => setSettings((current) => ({ ...current, ...changes }));
 
-  const print = async (photo: Photo) => withTakenDate(await makePrint(photo.uri, paper, border, color, film), photo.taken);
+  // Without a date in the file, the photo library uses the current date and time.
+  const print = async (photo: Photo) => withTakenDate(await makePrint(photo.uri, paper, border, color, film), keepDate ? photo.taken : null);
 
   async function share(getFile: () => string | Promise<string>) {
     setMessage('');
@@ -328,14 +329,14 @@ function PhotoBorder() {
               <View style={styles.borders}>
                 <Text style={styles.label}>Color</Text>
                 {COLORS.map(({ label, value }) => (
-                  <BorderButton key={label} label={label} on={color === value} disabled={busy} onPress={() => change({ color: value })} />
+                  <OptionButton key={label} label={label} on={color === value} disabled={busy} onPress={() => change({ color: value })} />
                 ))}
               </View>
 
               <View style={styles.borders}>
                 <Text style={styles.label}>Border</Text>
                 {BORDERS.map(({ label, value }) => (
-                  <BorderButton
+                  <OptionButton
                     key={label}
                     label={label}
                     on={!customOn && preset === value}
@@ -343,7 +344,7 @@ function PhotoBorder() {
                     onPress={() => change({ preset: value, customOn: false })}
                   />
                 ))}
-                <BorderButton label="Custom" on={customOn} disabled={busy} onPress={() => change({ custom: custom ?? preset, customOn: true })} />
+                <OptionButton label="Custom" on={customOn} disabled={busy} onPress={() => change({ custom: custom ?? preset, customOn: true })} />
               </View>
               {customOn && (
                 <View style={styles.custom}>
@@ -364,6 +365,12 @@ function PhotoBorder() {
                   <Text style={styles.percent}>{Math.round(border * 100)}%</Text>
                 </View>
               )}
+
+              <View style={styles.borders}>
+                <Text style={styles.label}>Date</Text>
+                <OptionButton label="Original" kind="date" on={keepDate} disabled={busy} onPress={() => change({ keepDate: true })} />
+                <OptionButton label="Today" kind="date" on={!keepDate} disabled={busy} onPress={() => change({ keepDate: false })} />
+              </View>
             </ScrollView>
           </View>
         )}
@@ -373,13 +380,13 @@ function PhotoBorder() {
   );
 }
 
-function BorderButton({ label, on, disabled, onPress }: { label: string; on: boolean; disabled: boolean; onPress: () => void }) {
+function OptionButton({ label, kind = 'border', on, disabled, onPress }: { label: string; kind?: string; on: boolean; disabled: boolean; onPress: () => void }) {
   return (
     <Pressable
       disabled={disabled}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${label} border`}
+      accessibilityLabel={`${label} ${kind}`}
       accessibilityState={{ selected: on }}
       style={[styles.border, on && styles.borderOn]}>
       <Text style={[styles.optionText, on && styles.on]}>{label}</Text>
