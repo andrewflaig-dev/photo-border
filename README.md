@@ -20,6 +20,7 @@ Then scan the QR code with your phone (Expo Go app). Sign in to the same Expo ac
 - `src/makePrint.ts`: makes the full-size file and the on-screen preview
 - `src/examples.ts`: the start screen photos and their credits; the pictures are in `assets/examples`
 - `src/savePhoto.ts`: saves to the photo library
+- `src/whenOnScreen.ts`: pauses saving on iPhones while the app is in the background
 
 Check changes with `npm run typecheck` and `npm test`.
 

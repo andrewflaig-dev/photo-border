@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { type Film, FILMS } from './src/films';
@@ -17,6 +17,7 @@ import { canSavePhotos, deleteTemp, savePhoto } from './src/savePhoto';
 import { Stage } from './src/Stage';
 import { BOLD, REGULAR, SAGE, SPRUCE, WHITE } from './src/theme';
 import { Welcome } from './src/Welcome';
+import { whenOnScreen } from './src/whenOnScreen';
 
 // Keep the launch screen up until the fonts are ready, so nothing flashes or jumps.
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -130,6 +131,8 @@ function PhotoBorder() {
       }
       // One at a time, so a big selection doesn't run the phone out of memory.
       for (const [i, photo] of photos.entries()) {
+        // iPhones don't let apps draw with the graphics chip in the background, for example with the screen locked.
+        if (Platform.OS === 'ios') await whenOnScreen(AppState);
         try {
           const bytes = await makePrint(photo.uri, paper, border, film);
           await savePhoto(bytes, `photo-border-${photo.id}.jpg`);
