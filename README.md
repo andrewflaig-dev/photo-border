@@ -1,6 +1,6 @@
 # Photo Border
 
-Pick photos, choose a shape (3:4, 4:5, 1:1, 2:3, 9:16, 3:2 or 16:9), a filter and a border in any color, mixed with sliders or picked from the photo with the eyedropper, and save copies that are all the same shape and size. Changes apply to every photo, unless you turn on "Edit only this photo" for one. Copies keep the original's date, or count as taken today if you prefer. The grid shows all the photos together, cropped to 3:4 like an Instagram profile. You can share a photo before or after saving it. Hold the preview to see the photo without its filter. The short side is always 2160 pixels. Originals are never changed.
+Pick photos, choose a shape (3:4, 4:5, 1:1, 2:3, 9:16, 3:2 or 16:9), a filter and a border in any color, mixed with sliders or picked from the photo with the eyedropper, and save copies that are all the same shape and size. Changes apply to every photo, unless you turn on "Edit only this photo" for one. Copies keep the original's date, or count as taken today if you prefer. The grid shows all the photos together, cropped to 3:4 like an Instagram profile. You can share one photo or all of them, before or after saving. Expo Go can only share one at a time. Hold the preview to see the photo without its filter. The short side is always 2160 pixels. Originals are never changed.
 
 ## Run it
 

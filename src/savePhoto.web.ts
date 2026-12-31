@@ -20,6 +20,12 @@ export async function sharePhoto(url: string, name = 'photo-border.jpg'): Promis
   link.click();
 }
 
+export const canShareMany = true;
+
+export async function sharePhotos(uris: string[]): Promise<void> {
+  for (const [i, uri] of uris.entries()) await sharePhoto(uri, `photo-border-${i + 1}.jpg`);
+}
+
 export function deleteTemp(_uri: string): void {}
 
 /** Browsers can only draw standard colors here, so there is no color profile to look for. */

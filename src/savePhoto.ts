@@ -1,7 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import { shareAsync } from 'expo-sharing';
-import { Platform } from 'react-native';
+import { Platform, TurboModuleRegistry } from 'react-native';
 
 const SHARED = 'shared';
 
@@ -41,6 +41,16 @@ export async function savePhoto(bytes: Uint8Array, name: string): Promise<string
 /** Opens the phone's share menu. */
 export async function sharePhoto(uri: string): Promise<void> {
   await shareAsync(uri, { mimeType: 'image/jpeg', UTI: 'public.jpeg' });
+}
+
+/** Whether several photos can be shared at once. Expo Go doesn't include the module for it, so there it's false. */
+export const canShareMany = TurboModuleRegistry.get('RNShare') !== null;
+
+/** Opens the phone's share menu for several photos. Only call it when `canShareMany`. */
+export async function sharePhotos(uris: string[]): Promise<void> {
+  // Loaded only now, because this module stops the app when its native part is missing.
+  const { default: Share } = require('react-native-share') as typeof import('react-native-share');
+  await Share.open({ urls: uris, type: 'image/jpeg', failOnCancel: false });
 }
 
 /** The first part of a file, enough for a picture's header. */

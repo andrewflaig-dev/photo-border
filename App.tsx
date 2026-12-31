@@ -17,7 +17,7 @@ import { makePrint } from './src/makePrint';
 import { Mixer } from './src/Mixer';
 import { Print, usePreview } from './src/Print';
 import { recall, remember } from './src/remember';
-import { canSavePhotos, clearOldCopies, deleteTemp, savePhoto, sharePhoto, writePhoto } from './src/savePhoto';
+import { canSavePhotos, canShareMany, clearOldCopies, deleteTemp, savePhoto, sharePhoto, sharePhotos, writePhoto } from './src/savePhoto';
 import { COLORS, NARROWEST_BORDER, readSettings, saveSettings, type Settings, WIDEST_BORDER } from './src/settings';
 import { Stage } from './src/Stage';
 import { withTakenDate } from './src/takenDate';
@@ -78,7 +78,9 @@ function PhotoBorder() {
   const [comparing, setComparing] = useState(false);
   const [opening, setOpening] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  /** Asks whether to share one photo or all of them. */
+  const [choosingShare, setChoosingShare] = useState(false);
+  const [progress, setProgress] = useState<{ verb: 'Saving' | 'Preparing'; done: number; total: number } | null>(null);
   const [message, setMessage] = useState('');
 
   const selectedIndex = Math.max(0, photos.findIndex((photo) => photo.id === selectedId));
@@ -123,17 +125,24 @@ function PhotoBorder() {
     return withTakenDate(await makePrint(photo.uri, paper, border, color, film), keepDate ? photo.taken : null);
   }
 
-  async function share(getFile: () => string | Promise<string>) {
+  async function share(getFiles: () => string[] | Promise<string[]>) {
     setMessage('');
     setSharing(true);
     try {
-      await sharePhoto(await getFile());
+      const files = await getFiles();
+      if (files.length > 1) await sharePhotos(files);
+      else if (files.length) await sharePhoto(files[0]);
     } catch (error) {
       console.warn('Sharing failed', error);
-      setMessage("Couldn't share this photo. Please try again.");
+      setMessage("Couldn't share. Please try again.");
     } finally {
       setSharing(false);
     }
+  }
+
+  async function shareSelected() {
+    setChoosingShare(false);
+    await share(async () => [await writePhoto(await print(selected), `photo-border-${selected.id}.jpg`)]);
   }
 
   function removeSelected() {
@@ -166,30 +175,51 @@ function PhotoBorder() {
     }
   }
 
+  /** Makes every print and hands it to `use`, which returns its file. */
+  async function printAll(use: (bytes: Uint8Array, name: string) => Promise<string>) {
+    const failed: Photo[] = [];
+    const files: string[] = [];
+    // One at a time, so a big selection doesn't run the phone out of memory.
+    for (const [i, photo] of photos.entries()) {
+      // iPhones don't let apps draw with the graphics chip in the background, for example with the screen locked.
+      if (Platform.OS === 'ios') await whenOnScreen(AppState);
+      try {
+        files.push(await use(await print(photo), `photo-border-${photo.id}.jpg`));
+      } catch (error) {
+        console.warn('Photo failed', error);
+        failed.push(photo);
+      }
+      setProgress((current) => current && { ...current, done: i + 1 });
+    }
+    return { failed, files };
+  }
+
+  async function shareAll() {
+    setChoosingShare(false);
+    setProgress({ verb: 'Preparing', done: 0, total: photos.length });
+    await share(async () => {
+      try {
+        const { failed, files } = await printAll(writePhoto);
+        if (failed.length) setMessage(`${plural(failed.length)} couldn’t be prepared.`);
+        return files;
+      } finally {
+        setProgress(null);
+      }
+    });
+  }
+
   async function saveAll() {
     setPicking(false);
     setGrid(false);
-    setProgress({ done: 0, total: photos.length });
+    setChoosingShare(false);
+    setProgress({ verb: 'Saving', done: 0, total: photos.length });
     setMessage('');
-    const failed: Photo[] = [];
-    const files: string[] = [];
     try {
       if (!(await canSavePhotos())) {
         setMessage('To save, allow this app to add photos in your phone’s Settings.');
         return;
       }
-      // One at a time, so a big selection doesn't run the phone out of memory.
-      for (const [i, photo] of photos.entries()) {
-        // iPhones don't let apps draw with the graphics chip in the background, for example with the screen locked.
-        if (Platform.OS === 'ios') await whenOnScreen(AppState);
-        try {
-          files.push(await savePhoto(await print(photo), `photo-border-${photo.id}.jpg`));
-        } catch (error) {
-          console.warn('Photo failed', error);
-          failed.push(photo);
-        }
-        setProgress({ done: i + 1, total: photos.length });
-      }
+      const { failed, files } = await printAll(savePhoto);
       setPhotos(failed);
       setSaved((current) => [...current, ...files]);
       // The picker made its own copies. They stay until the end, since the strip shows them while saving.
@@ -210,9 +240,12 @@ function PhotoBorder() {
   const footer = (
     <View style={styles.footer}>
       {message !== '' && (
-        <Text style={styles.message} accessibilityLiveRegion="polite">
-          {message}
-        </Text>
+        <View style={styles.messageRow}>
+          <Text style={[styles.message, styles.messageText]} accessibilityLiveRegion="polite">
+            {message}
+          </Text>
+          {!selected && saved.length > 1 && canShareMany && <TextButton label="Share all" onPress={() => share(() => saved)} disabled={busy} />}
+        </View>
       )}
       {!selected && saved.length > 0 && (
         <FlatList
@@ -224,7 +257,7 @@ function PhotoBorder() {
           contentContainerStyle={styles.stripContent}
           renderItem={({ item, index }) => (
             <Pressable
-              onPress={() => share(() => item)}
+              onPress={() => share(() => [item])}
               disabled={busy}
               accessibilityRole="button"
               accessibilityLabel={`Share saved photo ${index + 1}`}
@@ -236,7 +269,7 @@ function PhotoBorder() {
         />
       )}
       {progress ? (
-        <SavingBar {...progress} />
+        <ProgressBar {...progress} />
       ) : (
         <Pressable
           onPress={selected ? saveAll : choosePhotos}
@@ -257,25 +290,33 @@ function PhotoBorder() {
         <Welcome active={!selected} />
         {selected && (
           <View style={styles.editor}>
-            <View style={styles.bar}>
-              <Text style={styles.count}>
-                {selectedIndex + 1} of {photos.length}
-              </Text>
-              <View style={styles.barActions}>
-                {photos.length > 1 && (
-                  <TextButton
-                    label="Grid"
-                    onPress={() => {
-                      setPicking(false);
-                      setGrid(true);
-                    }}
-                    disabled={busy}
-                  />
-                )}
-                <TextButton label="Share" onPress={() => share(async () => writePhoto(await print(selected), `photo-border-${selected.id}.jpg`))} disabled={busy} />
-                <TextButton label="Remove" onPress={removeSelected} disabled={busy} />
+            {choosingShare ? (
+              <View style={styles.bar}>
+                <TextButton label="Share this" onPress={shareSelected} disabled={busy} />
+                <TextButton label={`Share all ${photos.length}`} onPress={shareAll} disabled={busy} />
+                <TextButton label="Cancel" onPress={() => setChoosingShare(false)} disabled={busy} />
               </View>
-            </View>
+            ) : (
+              <View style={styles.bar}>
+                <Text style={styles.count}>
+                  {selectedIndex + 1} of {photos.length}
+                </Text>
+                <View style={styles.barActions}>
+                  {photos.length > 1 && (
+                    <TextButton
+                      label="Grid"
+                      onPress={() => {
+                        setPicking(false);
+                        setGrid(true);
+                      }}
+                      disabled={busy}
+                    />
+                  )}
+                  <TextButton label="Share" onPress={() => (canShareMany && photos.length > 1 ? setChoosingShare(true) : shareSelected())} disabled={busy} />
+                  <TextButton label="Remove" onPress={removeSelected} disabled={busy} />
+                </View>
+              </View>
+            )}
 
             <Stage>
               {(box) => (
@@ -534,16 +575,16 @@ function DateButton({ label, on, disabled, onPress }: { label: string; on: boole
   );
 }
 
-function SavingBar({ done, total }: { done: number; total: number }) {
+function ProgressBar({ verb, done, total }: { verb: string; done: number; total: number }) {
   return (
     <View
       style={styles.saving}
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel="Saving photos"
+      accessibilityLabel={`${verb} photos`}
       accessibilityValue={{ min: 0, max: total, now: done }}>
       <Text style={styles.message}>
-        Saving {Math.min(done + 1, total)} of {total}
+        {verb} {Math.min(done + 1, total)} of {total}
       </Text>
       <View style={styles.track}>
         <View style={[styles.fill, { width: `${(done / total) * 100}%` }]} />
@@ -630,6 +671,8 @@ const styles = StyleSheet.create({
 
   footer: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, gap: 12 },
   message: { fontFamily: REGULAR, fontSize: 16, lineHeight: 22, color: WHITE },
+  messageRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  messageText: { flex: 1 },
   saving: { minHeight: 52, justifyContent: 'center', gap: 10 },
   track: { height: 4, backgroundColor: TRACK },
   fill: { height: 4, backgroundColor: WHITE },
