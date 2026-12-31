@@ -100,7 +100,7 @@ export function Welcome({ active }: { active: boolean }) {
         <Text style={styles.title} accessibilityRole="header">
           Photo Border
         </Text>
-        <Text style={styles.intro}>Put a border on your photos and save them all in the same shape and size.</Text>
+        <Text style={styles.intro}>Matching borders for your whole photo grid. Edit your photos together and save them all at once.</Text>
         <Pressable onPress={() => Linking.openURL(PRIVACY)} accessibilityRole="link" style={styles.credit}>
           <Text style={styles.creditText}>Privacy policy</Text>
         </Pressable>

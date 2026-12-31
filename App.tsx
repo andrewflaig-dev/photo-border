@@ -12,6 +12,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { hsvToHex } from './src/color';
 import { FILMS } from './src/films';
 import { fitScale, PAPERS, SQUARE } from './src/geometry';
+import { Grid } from './src/Grid';
 import { makePrint } from './src/makePrint';
 import { Mixer } from './src/Mixer';
 import { Print, usePreview } from './src/Print';
@@ -72,6 +73,8 @@ function PhotoBorder() {
   const [mixing, setMixing] = useState(false);
   /** The eyedropper is on. */
   const [picking, setPicking] = useState(false);
+  /** All the photos are shown together. */
+  const [grid, setGrid] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [opening, setOpening] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -165,6 +168,7 @@ function PhotoBorder() {
 
   async function saveAll() {
     setPicking(false);
+    setGrid(false);
     setProgress({ done: 0, total: photos.length });
     setMessage('');
     const failed: Photo[] = [];
@@ -258,6 +262,16 @@ function PhotoBorder() {
                 {selectedIndex + 1} of {photos.length}
               </Text>
               <View style={styles.barActions}>
+                {photos.length > 1 && (
+                  <TextButton
+                    label="Grid"
+                    onPress={() => {
+                      setPicking(false);
+                      setGrid(true);
+                    }}
+                    disabled={busy}
+                  />
+                )}
                 <TextButton label="Share" onPress={() => share(async () => writePhoto(await print(selected), `photo-border-${selected.id}.jpg`))} disabled={busy} />
                 <TextButton label="Remove" onPress={removeSelected} disabled={busy} />
               </View>
@@ -474,6 +488,16 @@ function PhotoBorder() {
                 </Pressable>
               ))}
             </View>
+            {grid && (
+              <Grid
+                items={photos.map(({ id, uri, own }) => ({ id, uri, look: own ?? settings }))}
+                onSelect={(id) => {
+                  setSelectedId(id);
+                  setGrid(false);
+                }}
+                onClose={() => setGrid(false)}
+              />
+            )}
           </View>
         )}
       </View>

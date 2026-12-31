@@ -1,6 +1,6 @@
 # Photo Border
 
-Pick photos, choose a shape (1:1, 4:5, 2:3, 9:16, 3:2 or 16:9), a filter and a border in any color, mixed with sliders or picked from the photo with the eyedropper, and save copies that are all the same shape and size. Changes apply to every photo, unless you turn on "Edit only this photo" for one. Copies keep the original's date, or count as taken today if you prefer. You can share a photo before or after saving it. Hold the preview to see the photo without its filter. The short side is always 2160 pixels. Originals are never changed.
+Pick photos, choose a shape (3:4, 4:5, 1:1, 2:3, 9:16, 3:2 or 16:9), a filter and a border in any color, mixed with sliders or picked from the photo with the eyedropper, and save copies that are all the same shape and size. Changes apply to every photo, unless you turn on "Edit only this photo" for one. Copies keep the original's date, or count as taken today if you prefer. The grid shows all the photos together, cropped to 3:4 like an Instagram profile. You can share a photo before or after saving it. Hold the preview to see the photo without its filter. The short side is always 2160 pixels. Originals are never changed.
 
 ## Run it
 
@@ -14,6 +14,7 @@ Then scan the QR code with your phone (Expo Go app). Sign in to the same Expo ac
 - `App.tsx`: the editor and saving
 - `src/Welcome.tsx`: the start screen
 - `src/theme.ts`: colors and fonts
+- `src/Grid.tsx`: shows the photos together, like a profile page
 - `src/geometry.ts`: print shapes, sizes and border math
 - `src/films.ts`: the film filters, their names and settings
 - `src/drawPrint.ts`: draws the border and film color, for both the preview and the saved file

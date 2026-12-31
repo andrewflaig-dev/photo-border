@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fitOnPaper, PAPERS } from './geometry.ts';
+import { fillScale, fitOnPaper, PAPERS, PROFILE, SQUARE } from './geometry.ts';
 
 const size = (width, height) => ({ width, height });
 const square = size(2000, 2000);
@@ -32,4 +32,12 @@ test('each paper matches its ratio, and every photo keeps its border and proport
         assert.ok(Math.abs(at.width / at.height - photo.width / photo.height) < 0.01);
       }
   }
+});
+test('a profile shows 3:4 in full and cuts an eighth off each side of a square', () => {
+  const tile = size(300, 400);
+  assert.equal(PROFILE.ratio, '3:4');
+  assert.equal(PROFILE.width * fillScale(PROFILE, tile), 300);
+  assert.equal(PROFILE.height * fillScale(PROFILE, tile), 400);
+  assert.equal(SQUARE.ratio, '1:1');
+  assert.equal(SQUARE.width * fillScale(SQUARE, tile), 400);
 });
